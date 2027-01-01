@@ -60,7 +60,7 @@ The icon changes in place. Hover for details. Voice respects **System Settings �
 | --- | --- |
 | Cyan microphone | Starting the microphone |
 | Red waveform | Listening |
-| Cyan hourglass | Transcribing locally |
+| Cyan hourglass | Transcribing |
 | Green check | Paste requested |
 | Overlapping pages | Copied |
 | Orange lock, arrows or triangle | Check Accessibility, app focus or paste manually with ⌘V |
@@ -74,10 +74,14 @@ Speech runs locally. Text containing Bangla script uses [Piper’s Bangladesh Be
 
 ## Settings
 
-Choose **বাংলা**, **English** or **Auto**. Auto starts the preview after a short sample of speech, then checks the language again using up to 30 seconds for the final transcript. Language changes are saved immediately. To change the shortcut, quit Voice and edit `~/.tinyasr-app/config.json`.
+In a source build, click the gear beside **ⓘ**. **Offline · TinyASR** is the default. To use Soniox, select **stt-rt-v6** or the older **stt-rt-v5**, paste a [Soniox API key](https://console.soniox.com/) and click **Save**. A blank field keeps the saved key. To remove it, choose Offline, clear the field, tick **Delete saved key** and save. Voice stores the key in `~/.tinyasr-app/soniox.key` (owner-only `0600` permissions) on macOS and Windows Credential Manager on Windows.
+
+With Soniox selected, Voice streams audio live to Soniox while you speak and shows Soniox's live preview in the HUD. Speak still runs locally. Soniox needs internet access and may charge for usage. বাংলা and English provide language hints. Auto leaves language selection to Soniox. If a request fails, Voice displays an error and keeps your previous text.
+
+Choose **বাংলা**, **English** or **Auto**. In offline mode, Auto starts the preview after a short sample of speech, then checks the language again using up to 30 seconds for the final transcript. Language changes are saved immediately. To change the shortcut, quit Voice and edit `~/.tinyasr-app/config.json`.
 
 ```json
-{"language":"bn","hotkey":"RightOption"}
+{"language":"bn","model":"offline","hotkey":"RightOption"}
 ```
 
 On Windows, `~` means your user profile and `RightOption` maps to right Alt. Use `Ctrl+Shift+Space` for an alternative. The defaults are shown above. Other language values are `en` and `auto`. On Mac, other hotkeys are `Ctrl+Option+Space`, `Ctrl+Shift+Space` and `Cmd+Shift+Space`. Release Space to finish. “In app” means the global shortcut could not be registered.
@@ -88,7 +92,7 @@ For a damaged download or missing model, verify the SHA-256 digest and reinstall
 
 - **Cannot launch VoiceWorker** — Quit from the menu bar and reopen the moved app. Check that the whole bundle was installed.
 - **Microphone unavailable** — Check System Settings → Privacy & Security → Microphone.
-- **Allow Accessibility** — Enable the installed copy of Voice. After rebuilding, macOS may require fresh approval for the ad hoc signature. If the entry is stuck, quit Voice, run `tccutil reset Accessibility local.tinyasr.voice`, reopen Voice and approve the request.
+- **Allow Accessibility** — Click **Enable Auto-Paste** in the Voice window (or right-click the menu bar icon) to open System Settings directly with Voice registered. After rebuilding an ad hoc build, macOS may require fresh approval; if the entry is stuck, quit Voice, run `tccutil reset Accessibility local.tinyasr.voice`, reopen Voice and approve the request. For source builds on your own Mac, run `./scripts/signing.sh` once so `./build.sh` signs with a stable local certificate (`BixBD Voice Dev`) and Accessibility permission survives rebuilds.
 - **Missing models** — Run `./scripts/models.sh` to verify and repair `~/.tinyasr-app/models/`.
 - **Speech unavailable** — Run `./scripts/speech.sh` to set up Python 3.13 and the isolated Piper environment in `~/.tinyasr-app/speech/`. The Bangla voice, configuration and [model card](https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/bn/bn_BD/google/medium/MODEL_CARD) are cached in `~/.tinyasr-app/models/`. English playback uses the system `say` command.
 

@@ -3,6 +3,8 @@
 .blood/
 *.app/
 .DS_Store
+__pycache__/
+*.pyc
 /voice
 
 # Local settings, model weights and recordings

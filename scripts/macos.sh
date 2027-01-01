@@ -21,12 +21,13 @@ for name in Voice.icns VoiceStatus.png VoiceStatus@2x.png; do
     cp "Voice.app/Contents/Resources/$name" "$app/Contents/Resources/"
 done
 python3 scripts/bundle.py "$app/Contents/Resources" .build/runtime
+sign_id="${VOICE_SIGN_IDENTITY:--}"
 worker="$app/Contents/MacOS/VoiceWorker"
 codesign --remove-signature "$worker"
 strip -S "$worker"
-codesign --force --sign - --identifier local.tinyasr.voice.worker "$worker"
+codesign --force --sign "$sign_id" --identifier local.tinyasr.voice.worker "$worker"
 ln -s /Applications "$stage/Applications"
-codesign --force --sign - "$app"
+codesign --force --sign "$sign_id" "$app"
 codesign --verify --deep --strict "$app"
 hdiutil create -ov -volname 'BixBD Voice' -srcfolder "$stage" -format UDZO "$dmg"
 hdiutil verify "$dmg"
