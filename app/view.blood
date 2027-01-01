@@ -1,6 +1,7 @@
 namespace voice
 
 fn status(s: State) -> str {
+    if s.speaking { return "Speaking…" }
     if s.starting { return "Starting microphone..." }
     match s.phase {
         .Idle => "Ready"
@@ -41,6 +42,22 @@ fn language(mut v: ui.View<Msg>, s: State, code: str, label: str) {
     if busy(s) { v.describe(ui.DISABLED, "") }
 }
 
+fn text_action(mut v: ui.View<Msg>, s: State, key: str, label: str, icon: str, disabled: bool, move msg: Msg) {
+    let tint = if disabled { tone(s.dark, 0x99999f, 0x89898f) } else { tone(s.dark, 0x007897, 0x58d9f5) }
+    let style = v.style(ui.Style {
+        pad: ui.Insets.xy(6.0, 0.0), radius: 5.0
+        pressed_bg: .Some(if disabled { ui.Color.clear() } else { tint.with_alpha(0.2) })
+        hover_bg: .Some(if disabled { ui.Color.clear() } else { tint.with_alpha(0.1) })
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 4.0, style }) { mut v =>
+        if disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
+        v.describe_label(label)
+        v.system_symbol("icon", icon, 14.0, 12.0, 1, .Color { color: tint })
+        let font = ink(mut v, tint, 12.0, ui.FACE_MEDIUM)
+        v.text("label", label, font)
+    }
+}
+
 fn transcript_area(mut v: ui.View<Msg>, s: State) {
     let card = v.style(ui.Style {
         bg: .Some(tone(s.dark, 0xffffff, 0x202023)), border_w: 1.0
@@ -50,35 +67,23 @@ fn transcript_area(mut v: ui.View<Msg>, s: State) {
     v.col("transcript", ui.Box { h: .Fill, gap: 10.0, style: card }) { mut v =>
         v.row("top", ui.Box { h: .Fixed(24.0), align: .Center, justify: .SpaceBetween }) { mut v =>
             let title = ink(mut v, tone(s.dark, 0x36363b, 0xeeeeef), 13.0, ui.FACE_SEMIBOLD)
-            v.text("title", "Transcript", title)
+            v.text("title", "Text", title)
             let disabled = s.output.doc.is_empty() || busy(s)
-            let tint = if disabled { tone(s.dark, 0x99999f, 0x89898f) } else { tone(s.dark, 0x007897, 0x58d9f5) }
-            let copy = v.style(ui.Style {
-                pad: ui.Insets.xy(6.0, 0.0), radius: 5.0
-                pressed_bg: .Some(if disabled { ui.Color.clear() } else { tint.with_alpha(0.2) })
-                hover_bg: .Some(if disabled { ui.Color.clear() } else { tint.with_alpha(0.1) })
-            })
-            v.row("copy", ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 4.0, style: copy }) { mut v =>
-                if disabled { v.describe(ui.DISABLED, "") } else { v.on_click(.Copy) }
-                v.describe_label("Copy transcript")
-                v.system_symbol("icon", "doc.on.doc", 14.0, 12.0, 1, .Color { color: tint })
-                let label = ink(mut v, tint, 12.0, ui.FACE_MEDIUM)
-                v.text("label", "Copy", label)
+            v.row("tools", ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                text_action(mut v, s, "speak", if s.speaking { "Stop" } else { "Speak" },
+                    if s.speaking { "stop.fill" } else { "speaker.wave.2.fill" }, disabled && !s.speaking, .Speak)
+                text_action(mut v, s, "copy", "Copy", "doc.on.doc", disabled, .Copy)
             }
         }
         v.scroll("output", ui.Box { h: .Fill }) { mut v =>
-            if s.output.doc.is_empty() {
-                let muted = ink(mut v, tone(s.dark, 0x797980, 0xaaaab1), 14.0, ui.FACE_REGULAR)
-                v.text("hint", "Your words will appear here.", muted)
-            } else {
-                let body = v.style(ui.Style {
-                    pad: ui.Insets.zero(), bg: .Some(ui.Color.clear())
-                    color: .Some(tone(s.dark, 0x202023, 0xf4f4f6))
-                })
-                v.editor("text", "Transcript", s.output.doc, s.output.pane,
-                    ui.EditorSpec { style: body, font: .Some(ui.Font { size_pt: 17.0, line_height: 25.0 }) },
-                    |move change| Msg.Edit(move change))
-            }
+            let body = v.style(ui.Style {
+                pad: ui.Insets.zero(), bg: .Some(ui.Color.clear())
+                color: .Some(if s.output.doc.is_empty() { tone(s.dark, 0x797980, 0xaaaab1) } else { tone(s.dark, 0x202023, 0xf4f4f6) })
+            })
+            v.editor("text", "Type, paste or record…", s.output.doc, s.output.pane,
+                ui.EditorSpec { h: if s.output.doc.is_empty() { .Fill } else { .Hug }, style: body,
+                    font: .Some(ui.Font { size_pt: 17.0, line_height: 25.0 }) },
+                |move change| Msg.Edit(move change))
         }
     }
 }
@@ -92,7 +97,7 @@ fn actions(mut v: ui.View<Msg>, s: State) {
     v.row("actions", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
         v.col("info", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
             v.row("state", ui.Box { align: .Center, gap: 7.0 }) { mut v =>
-                let dot_color = if recording || s.phase is .Error { danger } else if waiting { accent } else { tone(s.dark, 0x22aa5c, 0x30d475) }
+                let dot_color = if recording || s.phase is .Error { danger } else if waiting || s.speaking { accent } else { tone(s.dark, 0x22aa5c, 0x30d475) }
                 let dot = v.style(ui.Style { bg: .Some(dot_color), corners: .Circle })
                 v.rect("dot", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: dot })
                 let state = ink(mut v, tone(s.dark, 0x222225, 0xf8f8fa), 13.0, ui.FACE_SEMIBOLD)

@@ -16,3 +16,4 @@ swiftc -O -I .build/runtime/include -import-objc-header worker/Bridge.h \
 .build/LiveTest
 swiftc worker/RecordingHUD.swift tests/RecordingHUDTest.swift -o .build/RecordingHUDTest
 .build/RecordingHUDTest
+"$HOME/.tinyasr-app/speech/bin/python" -I tests/speech.py

@@ -3,7 +3,7 @@ namespace voice
 @derive(Copy, Eq)
 enum Phase { Idle, Recording, Transcribing, Done, Error }
 
-enum Msg { Toggle, Press, Release, Language(str), Copy, Edit(ui.EditorChange) }
+enum Msg { Toggle, Press, Release, Language(str), Copy, Speak, Edit(ui.EditorChange) }
 
 struct Transcript {
     doc: ui.SharedDocument
@@ -11,7 +11,7 @@ struct Transcript {
 }
 
 fn transcript(move value: str, id: u64) -> Option<Transcript> {
-    let doc = ui.SharedDocument.new(ui.key("text$id"), move value, ui.doc.HistoryLimit { edits: 0, bytes: 0 }, 1)?
+    let doc = ui.SharedDocument.new(ui.key("text$id"), move value, ui.doc.HistoryLimit { edits: 32, bytes: 262144 }, 1)?
     let pane = doc.mount(ui.key("pane$id"), 1)?
     .Some(Transcript { doc: move doc, pane })
 }
@@ -19,6 +19,9 @@ fn transcript(move value: str, id: u64) -> Option<Transcript> {
 struct State {
     pending: Vec<Msg> = []
     phase: Phase = .Idle
+    speaking: bool = false
+    speech_text: std.bytes.Bytes = std.bytes.Bytes.new()
+    sent: u64 = 0
     starting: bool = false
     held: bool = false
     paste_target: u32 = 0
@@ -49,12 +52,20 @@ fn busy(s: State) -> bool {
 }
 
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
-    s.pending.push(move msg)
+    // Apply edits as they arrive so subsequent keystrokes see the new revision.
+    match move msg {
+        .Edit(change) => {
+            if (!busy(s) && !s.speaking) || change.change.operation is .Select {
+                if s.output.doc.apply_change(change) is .Some(_) { s.phase = .Idle }
+            }
+        }
+        other => s.pending.push(move other)
+    }
     move cmds
 }
 
 fn update(mut s: State, move msg: Msg, mut child: Option<std.sys.IoChild>)
-    needs { std.sys.Fs, std.sys.Process, ui.WindowHost, Paste } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Env, ui.WindowHost, Paste } {
     match move msg {
         .Press => {
             if !busy(s) {
@@ -95,9 +106,7 @@ fn update(mut s: State, move msg: Msg, mut child: Option<std.sys.IoChild>)
                 std.sys.IoError {} => problem(mut s, "Cannot save config.json.")
             }
         }
-        .Edit(change) => {
-            // Keep the editor's selection and copy support, rejecting all text mutations.
-            if change.change.operation is .Select { let _ = s.output.doc.apply_change(change) }
-        }
+        .Speak => speak(mut s, mut child)
+        .Edit(_) => {}
     }
 }

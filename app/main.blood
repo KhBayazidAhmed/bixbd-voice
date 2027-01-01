@@ -46,6 +46,7 @@ pub fn main() -> u8 {
             if !handle_events(mut window, mut scene, mut s, into[0..count], has_menu) { break }
             let before = s.phase
             let was_starting = s.starting
+            let was_speaking = s.speaking
             let copy_requested = false
             if right_option {
                 let down = MenuBar.key_down(1) != 0
@@ -64,13 +65,16 @@ pub fn main() -> u8 {
                 }
                 scene.invalidate()
             }
-            if busy(s) { poll(mut s, mut child) }
+            if s.speaking { poll_speech(mut s, mut child) }
+            else if busy(s) { poll(mut s, mut child) }
+            if was_speaking != s.speaking { scene.invalidate() }
             if before != s.phase || was_starting != s.starting || (copy_requested && s.phase is .Done) {
                 if has_menu { show_status(s) }
                 if s.phase is .Error { window.set_visible(true) }
                 scene.invalidate()
             }
         }
+        stop_speech(mut s, mut child)
         if move child is .Some(job) { let _ = job.close_exit() ?? .Unknown }
         0
     }

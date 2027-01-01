@@ -1,6 +1,6 @@
 # BixBD Voice
 
-Offline Bangla and English dictation for Apple Silicon Macs running macOS 15 or later. Voice runs in the menu bar and keeps only the latest transcript in memory.
+Offline Bangla and English dictation and text-to-speech for Apple Silicon Macs running macOS 15 or later. Voice lives in the menu bar. The current text and its undo steps stay in memory.
 
 ![BixBD Voice showing a Bangla transcript](docs/voice-light.png)
 
@@ -14,7 +14,7 @@ Offline Bangla and English dictation for Apple Silicon Macs running macOS 15 or 
 
 Choose a physical microphone in **System Settings → Sound → Input**. Voice keeps that device for the entire recording and stops if it disconnects. It rejects virtual and aggregate devices and uses only channel 1 on multichannel inputs. Voice leaves speaker playback and volume alone. Sound in the room can still reach the mic. If an audio interface mixes playback into channel 1, disable that mix on the interface.
 
-Click the cyan X near Control Center to show or hide Voice. **Record** and **Stop** inside the window copy the result to the clipboard. **Copy** copies the entire transcript again. Closing the window leaves dictation running. Right-click the menu icon to quit.
+Click the cyan X near Control Center to show or hide Voice. **Record** and **Stop** inside the window copy the result to the clipboard. **Copy** copies the current text. Closing the window leaves dictation running. Right-click the menu icon to quit.
 
 The icon changes in place. Hover for details. Voice respects **System Settings → Accessibility → Display → Reduce Motion**. Audio levels and words still update with this setting on.
 
@@ -28,6 +28,12 @@ The icon changes in place. Hover for details. Voice respects **System Settings �
 | Orange lock, arrows or triangle | Check Accessibility, app focus or paste manually with ⌘V |
 | Red exclamation mark | Open Voice for the error |
 
+### Listen to text
+
+Click in **Text** to type, paste with **⌘V**, or edit a transcript. Click **Speak** to read the whole box aloud and **Stop** to end playback. Starting a recording also stops playback. A successful transcription replaces the box. Copy any draft you want to keep before recording again.
+
+Speech runs locally. Text containing Bangla script uses [Piper’s Bangladesh Bengali voice](https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/bn/bn_BD/google/medium) with speaker 0, including mixed-language text. Other text uses the macOS English voice Samantha. The language selector controls dictation. Speak reads the text through a local pipe and leaves the clipboard alone.
+
 ### Settings
 
 Choose **বাংলা**, **English** or **Auto**. Auto starts the preview after a short sample of speech, then checks the language again using up to 30 seconds for the final transcript. Language changes are saved immediately. To change the shortcut, quit Voice and edit `~/.tinyasr-app/config.json`.
@@ -40,7 +46,7 @@ The defaults are shown above. Other language values are `en` and `auto`. Other h
 
 ## Build and install
 
-Install Xcode Command Line Tools with Apple Clang 17+, Rust with Cargo supporting edition 2024, and [Blood 0.0.30](https://github.com/anomalyco/blood/tree/v0.0.30). The first build requires internet access.
+Install Xcode Command Line Tools with Apple Clang 17+, Rust with Cargo supporting edition 2024, [uv](https://docs.astral.sh/uv/), and [Blood 0.0.30](https://github.com/anomalyco/blood/tree/v0.0.30). The first build requires internet access.
 
 ```sh
 ./build.sh
@@ -52,6 +58,7 @@ Quit any running copy before moving the entire `Voice.app` to Applications. Open
 - **Microphone unavailable** — Check System Settings → Privacy & Security → Microphone.
 - **Allow Accessibility** — Enable the installed copy of Voice. After rebuilding, macOS may require fresh approval for the ad hoc signature. If the entry is stuck, quit Voice, run `tccutil reset Accessibility local.tinyasr.voice`, reopen Voice and approve the request.
 - **Missing models** — Run `./scripts/models.sh` to verify and repair `~/.tinyasr-app/models/`.
+- **Speech unavailable** — Run `./scripts/speech.sh` to set up Python 3.13 and the isolated Piper environment in `~/.tinyasr-app/speech/`. The Bangla voice, configuration and [model card](https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/bn/bn_BD/google/medium/MODEL_CARD) are cached in `~/.tinyasr-app/models/`. English playback uses the system `say` command.
 
 ## Project layout
 
@@ -59,7 +66,7 @@ Quit any running copy before moving the entire `Voice.app` to Applications. Open
 | --- | --- |
 | `app/` | Blood window, state, settings, worker lifecycle and clipboard |
 | `native/` | macOS menu bar, modifier keys and paste integration |
-| `worker/` | Swift microphone capture, recording indicator and offline recognition |
+| `worker/` | Swift dictation worker and Python Bangla speech helper |
 | `scripts/` | Model downloads, worker build, icons and checks |
 | `tests/` | Blood tests, native menu checks and public Bangla samples |
 
@@ -71,7 +78,7 @@ The worker records temporary 16 kHz mono PCM WAV, passes float samples to the [p
 ./scripts/check.sh
 ```
 
-Run in a logged-in Mac session. The checks build the app, run the Blood suite, briefly display a test menu icon and recording overlay, check microphone selection and channel isolation, transcribe two public recordings and test live updates from a growing WAV. They leave the microphone and clipboard alone.
+Run in a logged-in Mac session. The checks build the app, run the Blood suite, briefly display a test menu icon and recording overlay, check microphone selection and channel isolation, transcribe two public recordings and test live updates from a growing WAV. They also synthesize both languages and transcribe the generated audio. Tests leave the microphone, clipboard and speakers alone.
 
 To test an installed copy or time a single WAV file, run either command.
 

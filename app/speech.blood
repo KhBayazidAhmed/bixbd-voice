@@ -1,0 +1,77 @@
+namespace voice
+
+// The recording language can differ from the language of pasted text.
+fn has_bangla(text: str) -> bool {
+    for ch in text.chars() {
+        let code: u32 = ch
+        if code >= 0x0980 && code <= 0x09ff { return true }
+    }
+    false
+}
+
+fn stop_speech(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process } {
+    if !s.speaking { return }
+    if move child.take() is .Some(job) { job.abort() }
+    s.speaking = false
+    s.speech_text.clear()
+    s.sent = 0
+}
+
+fn speak(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process, std.sys.Env } {
+    if busy(s) { return }
+    if s.speaking { stop_speech(mut s, mut child); return }
+    let text = s.output.doc.text().trim()
+    if text.is_empty() { return }
+    let bengali = has_bangla(text)
+    let home = std.sys.Env.var("HOME") ?? "."
+    let cmd = std.sys.command(if bengali { std.path.join(home, ".tinyasr-app/speech/bin/python") } else { "/usr/bin/say" })
+    if bengali {
+        std.sys.arg(mut cmd, "-I")
+        std.sys.arg(mut cmd, std.path.join(s.bundle, "Contents/Resources/speak.py"))
+    } else {
+        std.sys.arg(mut cmd, "-v")
+        std.sys.arg(mut cmd, "Samantha")
+        std.sys.arg(mut cmd, "-f")
+        std.sys.arg(mut cmd, "-")
+    }
+    let job = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch {
+        std.sys.IoError {} => { problem(mut s, "Speech unavailable. Run scripts/speech.sh."); return }
+    }
+    s.speech_text.push_str(text)
+    s.sent = 0
+    keep_worker(mut child, move job)
+    s.speaking = true
+    s.phase = .Idle
+}
+
+// A long paste may exceed pipe capacity. Keep Stop and the hotkey responsive.
+fn poll_speech(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process } {
+    let .Some(job) = move child.take() else { return }
+    let size = s.speech_text.len()
+    if s.sent < size {
+        let bytes = s.speech_text.view_of()
+        let count = job.write_some(bytes[s.sent..size]) catch {
+            std.sys.IoError { kind, .. } => {
+                if kind is .WouldBlock { keep_worker(mut child, move job); return }
+                job.abort()
+                stop_speech(mut s, mut child)
+                problem(mut s, "Cannot send text to the voice.")
+                return
+            }
+        }
+        s.sent += count
+        if s.sent == size { job.close_stdin() }
+    }
+    let result = job.try_wait() catch {
+        std.sys.IoError {} => {
+            job.abort()
+            stop_speech(mut s, mut child)
+            problem(mut s, "Cannot check playback.")
+            return
+        }
+    }
+    if result is .None { keep_worker(mut child, move job); return }
+    let code = job.close_exit() ?? .Unknown
+    stop_speech(mut s, mut child)
+    if code != std.sys.Exit.Code(0) { problem(mut s, "Cannot play speech. Check the voice and audio output.") }
+}
