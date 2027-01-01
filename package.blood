@@ -5,6 +5,11 @@ Package {
     entry: "voice.main"
     ffi: .Some { value: Ffi {
         symbols: ["voice_status_*", "voice_paste_*"]
+        windows: Link {
+            c_sources: ["native/windows.c"]
+            c_flags: ["-std=c23", "-DUNICODE", "-D_UNICODE"]
+            libs: ["user32", "shell32", "advapi32", "kernel32"]
+        }
         macos: Link {
             c_sources: ["native/status.m", "native/paste.m"]
             c_flags: ["-fobjc-arc"]

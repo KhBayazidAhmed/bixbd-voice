@@ -35,6 +35,7 @@ fn handle_events(mut window: ui.Window, mut scene: ui.Scene<Msg>, mut s: State,
         scene.invalidate()
     }
     let action = MenuBar.action()
+    if action == 3 { return false }
     if action != 0 {
         window.set_visible(action == 1)
         if action == 2 { MenuBar.yield_focus() }

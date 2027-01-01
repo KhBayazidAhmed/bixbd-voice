@@ -5,7 +5,10 @@ import sys
 import textwrap
 from pathlib import Path
 
-MODEL = Path.home() / ".tinyasr-app" / "models" / "bn_BD-google-medium.onnx"
+MODELS = Path(__file__).resolve().parent / "models"
+if not MODELS.is_dir():
+    MODELS = Path.home() / ".tinyasr-app" / "models"
+MODEL = MODELS / "bn_BD-google-medium.onnx"
 
 
 def audio(text):

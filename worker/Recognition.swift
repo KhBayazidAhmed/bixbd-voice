@@ -6,10 +6,14 @@ struct Problem: LocalizedError {
     init(_ reason: String) { errorDescription = reason }
 }
 
-private let models = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent(".tinyasr-app/models")
+private let models: URL = {
+    if let bundled = Bundle.main.executableURL?.deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("Resources/models"),
+       FileManager.default.fileExists(atPath: bundled.path) { return bundled }
+    return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tinyasr-app/models")
+}()
 private let vad = models.appendingPathComponent("silero_vad.onnx")
-private let invalidModel = Problem("Model missing or damaged. Run scripts/models.sh.")
+private let invalidModel = Problem("Model missing or damaged. Reinstall Voice.")
 
 func detect(_ pcm: UnsafeBufferPointer<Float>) throws -> String {
     guard let data = try? Data(contentsOf: models.appendingPathComponent("tinylid.bin"), options: .mappedIfSafe),

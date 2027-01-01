@@ -147,6 +147,9 @@ void voice_status_feedback(uint32_t code) {
 }
 
 uint32_t voice_status_install(void) {
+    NSFileManager *files = NSFileManager.defaultManager;
+    [files createDirectoryAtURL:[files.homeDirectoryForCurrentUser URLByAppendingPathComponent:@".tinyasr-app"]
+     withIntermediateDirectories:YES attributes:nil error:nil];
     @autoreleasepool {
         status = [VoiceStatus new];
         for (NSWindow *window in NSApp.windows) {

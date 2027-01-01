@@ -17,17 +17,33 @@ fn stop_speech(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys
     s.sent = 0
 }
 
-fn speak(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process, std.sys.Env } {
+fn speak(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
     if busy(s) { return }
     if s.speaking { stop_speech(mut s, mut child); return }
     let text = s.output.doc.text().trim()
     if text.is_empty() { return }
     let bengali = has_bangla(text)
-    let home = std.sys.Env.var("HOME") ?? "."
-    let cmd = std.sys.command(if bengali { std.path.join(home, ".tinyasr-app/speech/bin/python") } else { "/usr/bin/say" })
+    let resources = if windows() { s.bundle.clone() } else { std.path.join(s.bundle, "Contents/Resources") }
+    let python = std.path.join(resources, if windows() { "python/python.exe" } else { "python/bin/python3" })
+    let bundled = std.sys.Fs.exists(python) catch { std.sys.IoError {} => false }
+    let program = if bengali {
+        if bundled || windows() { python.clone() }
+        else { std.path.join(std.sys.Env.var("HOME") ?? ".", ".tinyasr-app/speech/bin/python") }
+    } else if windows() {
+        std.path.join(std.sys.Env.var("SystemRoot") ?? "C:/Windows", "System32/WindowsPowerShell/v1.0/powershell.exe")
+    } else { "/usr/bin/say" }
+    let cmd = std.sys.command(program)
     if bengali {
         std.sys.arg(mut cmd, "-I")
-        std.sys.arg(mut cmd, std.path.join(s.bundle, "Contents/Resources/speak.py"))
+        std.sys.arg(mut cmd, "-B")
+        std.sys.arg(mut cmd, std.path.join(resources, "speak.py"))
+    } else if windows() {
+        std.sys.arg(mut cmd, "-NoProfile")
+        std.sys.arg(mut cmd, "-NonInteractive")
+        std.sys.arg(mut cmd, "-WindowStyle")
+        std.sys.arg(mut cmd, "Hidden")
+        std.sys.arg(mut cmd, "-Command")
+        std.sys.arg(mut cmd, "[Console]::InputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak([Console]::In.ReadToEnd())")
     } else {
         std.sys.arg(mut cmd, "-v")
         std.sys.arg(mut cmd, "Samantha")
@@ -35,7 +51,7 @@ fn speak(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Proce
         std.sys.arg(mut cmd, "-")
     }
     let job = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch {
-        std.sys.IoError {} => { problem(mut s, "Speech unavailable. Run scripts/speech.sh."); return }
+        std.sys.IoError {} => { problem(mut s, "Speech unavailable. Check the Voice installation."); return }
     }
     s.speech_text.push_str(text)
     s.sent = 0

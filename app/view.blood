@@ -12,7 +12,7 @@ fn status(s: State) -> str {
             .Sent => "Paste sent"
             .Changed => "App changed · Copied!"
             .Permission => "Copied! Enable Voice in Privacy & Security → Accessibility."
-            .Failed => "Copied! Press ⌘V to paste."
+            .Failed => if windows() { "Copied! Press Ctrl+V to paste." } else { "Copied! Press ⌘V to paste." }
         }
         .Error => "Error: ${s.error}"
     }
@@ -105,7 +105,7 @@ fn actions(mut v: ui.View<Msg>, s: State) {
                 v.describe_live_polite()
             }
             if !(s.phase is .Error) && !(s.phase is .Done && s.delivery is .Permission) {
-                let key = if s.config.hotkey == "RightOption" { "Right Option" } else { s.config.hotkey.clone() }
+                let key = if s.config.hotkey == "RightOption" && windows() { "Right Alt" } else if s.config.hotkey == "RightOption" { "Right Option" } else { s.config.hotkey.clone() }
                 let label = if s.held { "Release to finish" }
                     else if recording { "Click Stop to finish" }
                     else if waiting { "Please wait" }
@@ -150,7 +150,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.spacer("balance", .Fixed(28.0), .Fill)
             v.row("identity", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 5.0 }) { mut v =>
                 if !s.bundle.is_empty() {
-                    v.icon("logo", s.bundle, ui.Size { w: 28.0, h: 28.0 }, ui.IconSpec { kind: .File, tint: .Native {} })
+                    v.icon("logo", if windows() { std.path.join(s.bundle, "Voice.exe") } else { s.bundle.clone() }, ui.Size { w: 28.0, h: 28.0 }, ui.IconSpec { kind: .File, tint: .Native {} })
                 }
                 let title = ink(mut v, tone(s.dark, 0x202023, 0xf6f6fa), 15.0, ui.FACE_SEMIBOLD)
                 v.text("title", "BixBD Voice", title)
