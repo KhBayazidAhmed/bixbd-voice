@@ -1,0 +1,103 @@
+namespace voice
+
+@derive(Copy, Eq)
+enum Phase { Idle, Recording, Transcribing, Done, Error }
+
+enum Msg { Toggle, Press, Release, Language(str), Copy, Edit(ui.EditorChange) }
+
+struct Transcript {
+    doc: ui.SharedDocument
+    pane: ui.authority.Owner
+}
+
+fn transcript(move value: str, id: u64) -> Option<Transcript> {
+    let doc = ui.SharedDocument.new(ui.key("text$id"), move value, ui.doc.HistoryLimit { edits: 0, bytes: 0 }, 1)?
+    let pane = doc.mount(ui.key("pane$id"), 1)?
+    .Some(Transcript { doc: move doc, pane })
+}
+
+struct State {
+    pending: Vec<Msg> = []
+    phase: Phase = .Idle
+    starting: bool = false
+    held: bool = false
+    paste_target: u32 = 0
+    delivery: Delivery = .Copied
+    error: str = ""
+    config: Config
+    config_path: str
+    host: u64
+    global: bool = false
+    dark: bool = false
+    bundle: str = ""
+    worker_path: str = "VoiceWorker"
+    output: Transcript
+    revision: u64 = 0
+    response: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+fn problem(mut s: State, move reason: str) {
+    s.starting = false
+    s.held = false
+    s.paste_target = 0
+    s.phase = .Error
+    s.error = move reason
+}
+
+fn busy(s: State) -> bool {
+    s.starting || s.phase is .Recording || s.phase is .Transcribing
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    s.pending.push(move msg)
+    move cmds
+}
+
+fn update(mut s: State, move msg: Msg, mut child: Option<std.sys.IoChild>)
+    needs { std.sys.Fs, std.sys.Process, ui.WindowHost, Paste } {
+    match move msg {
+        .Press => {
+            if !busy(s) {
+                s.paste_target = Paste.target()
+                start(mut s, mut child)
+                s.held = s.starting
+            }
+        }
+        .Release => {
+            if !s.held { return }
+            s.held = false
+            if s.starting {
+                // EOF cancels the helper even if macOS is waiting for mic permission.
+                if move child.take() is .Some(job) { let _ = job.close_exit() ?? .Unknown }
+                s.starting = false
+                s.paste_target = 0
+                s.response.clear()
+                s.phase = .Idle
+            } else if s.phase is .Recording {
+                stop(mut s, mut child)
+            }
+        }
+        .Toggle => {
+            if s.starting || s.phase is .Transcribing { return }
+            s.paste_target = 0
+            if s.phase is .Recording {
+                s.held = false
+                stop(mut s, mut child)
+            } else {
+                start(mut s, mut child)
+            }
+        }
+        .Copy => if !busy(s) { copy_text(mut s) }
+        .Language(lang) => {
+            if busy(s) || lang == s.config.language { return }
+            s.config.language = move lang
+            save_config(s.config_path, s.config) catch {
+                std.sys.IoError {} => problem(mut s, "Cannot save config.json.")
+            }
+        }
+        .Edit(change) => {
+            // Keep the editor's selection and copy support, rejecting all text mutations.
+            if change.change.operation is .Select { let _ = s.output.doc.apply_change(change) }
+        }
+    }
+}

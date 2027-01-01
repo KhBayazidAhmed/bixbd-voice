@@ -1,0 +1,167 @@
+#import <AppKit/AppKit.h>
+#import <Carbon/Carbon.h>
+#import <IOKit/hidsystem/IOLLEvent.h>
+
+// AppKit dispatches these actions on Blood's window thread. Defer window
+// changes until the current AppKit event has returned to the Blood loop.
+@interface VoiceStatus : NSObject
+@property(strong) NSStatusItem *item;
+@property(weak) NSWindow *window;
+@property BOOL clicked;
+@property NSPoint clickLocation;
+@property NSUInteger revision;
+@end
+
+@implementation VoiceStatus
+- (void)toggle:(NSStatusBarButton *)button {
+    NSEvent *event = NSApp.currentEvent;
+    if (event.type == NSEventTypeRightMouseUp || (event.modifierFlags & NSEventModifierFlagControl)) {
+        NSMenu *menu = [[NSMenu alloc] init];
+        NSMenuItem *quit = [menu addItemWithTitle:@"Quit Voice" action:@selector(terminate:) keyEquivalent:@"q"];
+        quit.target = NSApp;
+        [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSMinY(button.bounds)) inView:button];
+        return;
+    }
+    self.clickLocation = NSEvent.mouseLocation;
+    self.clicked = YES;
+}
+@end
+
+static VoiceStatus *status;
+
+uint32_t voice_status_dark(void) {
+    @autoreleasepool {
+        static NSAppearance *previous;
+        static BOOL dark;
+        NSAppearance *appearance = NSApplication.sharedApplication.effectiveAppearance;
+        if (appearance != previous) {
+            previous = appearance;
+            dark = [[appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]]
+                    isEqualToString:NSAppearanceNameDarkAqua];
+        }
+        return dark;
+    }
+}
+
+// Always occupy one square slot. Details stay in the tooltip and VoiceOver.
+static void showIcon(NSString *symbol, NSColor *color, NSString *message) {
+    NSStatusBarButton *button = status.item.button;
+    if (!button) return;
+    status.revision++;
+    NSString *label = [@"Voice — " stringByAppendingString:message];
+    NSImage *image = nil;
+    if (symbol) {
+        NSImageSymbolConfiguration *size = [NSImageSymbolConfiguration configurationWithPointSize:15 weight:NSFontWeightSemibold];
+        // Filled SF Symbols have separate foreground and background layers.
+        BOOL badge = [symbol hasSuffix:@".circle.fill"] || [symbol hasSuffix:@".triangle.fill"];
+        NSImageSymbolConfiguration *palette = [NSImageSymbolConfiguration
+            configurationWithPaletteColors:badge ? @[NSColor.blackColor, color] : @[color]];
+        NSImage *glyph = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:label];
+        image = [glyph imageWithSymbolConfiguration:[size configurationByApplyingConfiguration:palette]];
+        image.template = NO;
+    }
+    button.image = image ?: [NSImage imageNamed:@"VoiceStatus"] ?:
+                   [NSImage imageWithSystemSymbolName:@"mic.fill" accessibilityDescription:label];
+    button.toolTip = label;
+    [button setAccessibilityLabel:label];
+}
+
+void voice_status_stage(uint32_t stage) {
+    @autoreleasepool {
+        switch (stage) {
+            case 1: showIcon(@"waveform", NSColor.systemRedColor, @"Listening"); break;
+            case 2: showIcon(@"hourglass", NSColor.systemCyanColor, @"Transcribing"); break;
+            default: showIcon(nil, nil, @"Ready"); break;
+        }
+    }
+}
+
+// Restore the logo only if no subsequent recording or result has superseded this one.
+void voice_status_feedback(uint32_t code) {
+    if (!status.item) return;
+    @autoreleasepool {
+        switch (code) {
+            case 0: showIcon(@"doc.on.doc", NSColor.systemCyanColor, @"Copied"); break;
+            case 1: showIcon(@"checkmark.circle.fill", NSColor.systemGreenColor, @"Paste sent"); break;
+            case 2: showIcon(@"lock.fill", NSColor.systemOrangeColor, @"Allow Accessibility"); break;
+            case 3: showIcon(@"exclamationmark.triangle.fill", NSColor.systemOrangeColor, @"Copied · Press ⌘V to paste"); break;
+            case 4: showIcon(@"arrow.left.arrow.right.circle.fill", NSColor.systemOrangeColor, @"Copied · Focus changed"); break;
+            default: showIcon(@"exclamationmark.circle.fill", NSColor.systemRedColor, @"Error · Click for details"); break;
+        }
+        NSLog(@"Voice delivery: %@", status.item.button.toolTip);
+        NSUInteger revision = status.revision;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            if (status.revision == revision) voice_status_stage(0);
+        });
+    }
+}
+
+uint32_t voice_status_install(void) {
+    @autoreleasepool {
+        status = [VoiceStatus new];
+        for (NSWindow *window in NSApp.windows) {
+            if ([window.title isEqualToString:@"Voice"]) { status.window = window; break; }
+        }
+        // Suggest a position near Control Center on first launch. AppKit keeps
+        // the user's own position after a Command-drag.
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{@"NSStatusItem Preferred Position Voice": @192}];
+        status.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+        status.item.autosaveName = @"Voice";
+        status.item.visible = YES;
+        NSStatusBarButton *button = status.item.button;
+        if (!button || !status.window) return 0;
+        button.title = @"";
+        button.imagePosition = NSImageOnly;
+        button.target = status;
+        button.action = @selector(toggle:);
+        [button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
+        voice_status_stage(0);
+        return 1;
+    }
+}
+
+// 0 = no action, 1 = reveal below the menu icon, 2 = hide.
+uint32_t voice_status_action(void) {
+    if (!status.clicked) return 0;
+    status.clicked = NO;
+    @autoreleasepool {
+        NSWindow *window = status.window;
+        if (window.isVisible && !window.isMiniaturized && window.isOnActiveSpace && !NSApp.hidden) return 2;
+        if (NSApp.hidden) [NSApp unhideWithoutActivation];
+        if (window.isMiniaturized) [window deminiaturize:nil];
+        // Mirrored menu bars can report a button window on a different display.
+        NSPoint point = status.clickLocation;
+        for (NSScreen *screen in NSScreen.screens) {
+            if (!NSPointInRect(point, screen.frame) || (window.styleMask & NSWindowStyleMaskFullScreen)) continue;
+            NSRect area = screen.visibleFrame;
+            CGFloat width = NSWidth(window.frame);
+            CGFloat x = MIN(point.x - width / 2, NSMaxX(area) - width - 8);
+            CGFloat top = MIN(NSMaxY(area), NSMaxY(screen.frame) - NSStatusBar.systemStatusBar.thickness);
+            [window setFrameTopLeftPoint:NSMakePoint(MAX(NSMinX(area) + 8, x), top - 6)];
+            break;
+        }
+        return 1;
+    }
+}
+
+// Ordering out the last window alone can leave Voice receiving keyboard input.
+void voice_status_yield_focus(void) {
+    if (status.window && NSApp.active && !status.window.visible) [NSApp hide:nil];
+}
+
+void voice_status_remove(void) {
+    if (status.item) [NSStatusBar.systemStatusBar removeStatusItem:status.item];
+    status = nil;
+}
+
+// Query the current state rather than installing an event tap. Right Option
+// is separate from Left Option and only starts dictation on its own.
+uint32_t voice_status_key_down(uint32_t right_option) {
+    CGEventSourceStateID source = kCGEventSourceStateCombinedSessionState;
+    if (!right_option) return CGEventSourceKeyState(source, kVK_Space);
+    CGEventFlags flags = CGEventSourceFlagsState(source);
+    CGEventFlags extra = kCGEventFlagMaskControl | kCGEventFlagMaskShift |
+                         kCGEventFlagMaskCommand | NX_DEVICELALTKEYMASK;
+    return (flags & kCGEventFlagMaskAlternate) && !(flags & extra) &&
+           ((flags & NX_DEVICERALTKEYMASK) || CGEventSourceKeyState(source, kVK_RightOption));
+}

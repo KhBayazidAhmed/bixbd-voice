@@ -1,0 +1,75 @@
+namespace voice
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, MenuBar, Paste } {
+        let path = std.path.join(std.sys.Env.var("HOME") ?? ".", ".tinyasr-app/config.json")
+        let output = transcript("", 0) ?? return 2
+        let dark = MenuBar.dark() != 0
+        let window = ui.Window.open(408.0, 336.0, "Voice", if dark { .Dark } else { .Light }, .Standard {})
+        if !window.is_open() { return 2 }
+        defer window.close()
+        let has_menu = MenuBar.install() == 1
+        defer MenuBar.remove()
+        if !has_menu { let _ = window.set_dock_icon_visible(true) }
+        let _ = window.set_min_size(364.0, 300.0)
+        let _ = window.set_traffic_light_inset(.Some(ui.TrafficLightInset { start: 16.0, top: 18.0 }))
+        let executable = std.sys.Process.self_path() ?? ""
+        let macos = std.path.parent(executable) ?? ""
+        let contents = std.path.parent(macos) ?? ""
+        let bundle = std.path.parent(contents) ?? ""
+        let s = State {
+            config: Config {}, config_path: path, host: window.host_handle()
+            output: move output, dark, bundle: move bundle
+            worker_path: std.path.join(macos, "VoiceWorker")
+        }
+        configure(mut s)
+        let right_option = s.config.hotkey == "RightOption"
+        if right_option {
+            s.global = true
+        } else if shortcut(s.config.hotkey) is .Some(mods) {
+            s.global = window.register_hotkey(1, 49, mods)
+        }
+        if Paste.access() == 0 && has_menu { MenuBar.feedback(2) }
+        let was_down = right_option && MenuBar.key_down(1) != 0
+        let child: Option<std.sys.IoChild> = .None
+        let scene = ui.Scene.new<Msg>(408.0, 336.0)
+        let events = std.buf.filled<ui.engine.HostEvent>(32, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+        loop {
+            let kind = scene.step_host_with(s, mut window, draw)
+            let active = scene.wants_frame()
+            if !(kind is .Idle) || window.has_pending_submit() || window.needs_active_disarm(active) {
+                let _ = window.present(mut scene, kind, active)
+            }
+            let wait: u64 = if s.starting || s.phase is .Transcribing { 15 } else if s.held || right_option { 25 } else { 120 }
+            let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 32)
+            let count = window.poll_window(wait, mut into, mut scene, ui.OutlineText {})
+            if !handle_events(mut window, mut scene, mut s, into[0..count], has_menu) { break }
+            let before = s.phase
+            let copy_requested = false
+            if right_option {
+                let down = MenuBar.key_down(1) != 0
+                if down != was_down { s.pending.push(if down { .Press } else { .Release }) }
+                was_down = down
+            } else if s.held && MenuBar.key_down(0) == 0 {
+                s.pending.push(.Release)
+            }
+            if !s.pending.is_empty() {
+                s.pending.reverse()
+                while !s.pending.is_empty() {
+                    let msg = s.pending.pop() ?? break
+                    if msg is .Copy && !busy(s) { copy_requested = true }
+                    update(mut s, move msg, mut child)
+                }
+                scene.invalidate()
+            }
+            if busy(s) { poll(mut s, mut child) }
+            if before != s.phase || (copy_requested && s.phase is .Done) {
+                if has_menu { show_status(s) }
+                if s.phase is .Error { window.set_visible(true) }
+                scene.invalidate()
+            }
+        }
+        if move child is .Some(job) { let _ = job.close_exit() ?? .Unknown }
+        0
+    }
+}

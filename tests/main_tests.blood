@@ -1,0 +1,173 @@
+namespace voice
+
+test "config defaults and language survive an atomic save" {
+    provide { std.sys.MemFs } {
+        let c = load_config("config.json")?
+        assert c.language == "bn"
+        assert c.hotkey == "RightOption"
+        c.language = "auto"
+        c.hotkey = "Cmd+Shift+Space"
+        save_config("config.json", c)?
+        let loaded = load_config("config.json")?
+        assert loaded.language == "auto"
+        assert shortcut(loaded.hotkey) == .Some(ui.Mods { cmd: true, shift: true })
+        assert shortcut("invalid") is .None
+    }
+}
+
+test "invalid JSON does not overwrite the saved file" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("config.json", "{")?
+        let config: Option<Config> = try load_config("config.json")
+        assert config is .None
+        assert std.sys.Fs.read_text("config.json")? == "{"
+    }
+}
+
+test "a failed recording keeps the last transcript and releases the controls" {
+    let output = transcript("বাংলা", 1)
+    assert output.is_some()
+    let .Some(doc) = move output else { return }
+    let s = State { config: Config {}, config_path: "config.json", host: 0, output: move doc }
+    assert status(s) == "Ready"
+    s.starting = true
+    assert busy(s)
+    s.starting = false
+    s.phase = .Recording
+    assert status(s) == "Listening..."
+    s.phase = .Transcribing
+    assert status(s) == "Transcribing..."
+    assert busy(s)
+    problem(mut s, "No speech detected.")
+    assert !busy(s)
+    assert status(s) == "Error: No speech detected."
+    assert s.output.doc.text() == "বাংলা"
+    assert s.output.doc.undo_len() == 0
+}
+
+test "the window handles a shortcut and Bangla text selection without changing the transcript" {
+    provide { std.sys.Host, ui.WindowHost, Paste } {
+        let assert .Some(output) = transcript("বাংলায় কথা বলছি।", 1)
+        let s = State { config: Config { hotkey: "Ctrl+Option+Space" }, config_path: "", host: 0, output: move output }
+        let scene = ui.Scene.new<Msg>(404.0, 312.0)
+        let shell = ui.Window.headless(.Dark)
+        let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+        scene.input_with(mut s, .Key { key: .Space, mods: ui.Mods { opt: true, ctrl: true } }, draw, on)
+        assert s.pending.len() == 1
+        assert s.pending[0] is .Press
+        s.pending.clear()
+        let id = ui.key("voice").child("transcript").child("output").child("text")
+        scene.input_with(mut s, .Focus { id }, draw, on)
+        scene.input_with(mut s, .Key { key: .Char { ch: 97 }, mods: ui.Mods { cmd: true } }, draw, on)
+        let child: Option<std.sys.IoChild> = .None
+        defer { if move child is .Some(job) { job.abort() } }
+        let select = s.pending.pop()?
+        update(mut s, move select, mut child)
+        let assert .Some(pane) = s.output.doc.session(s.output.pane)
+        assert pane.selection.anchor == 0
+        assert pane.selection.caret == s.output.doc.len()
+        scene.input_with(mut s, .Key { key: .Backspace }, draw, on)
+        while !s.pending.is_empty() {
+            let change = s.pending.pop()?
+            update(mut s, move change, mut child)
+        }
+        assert s.output.doc.text() == "বাংলায় কথা বলছি।"
+    }
+}
+
+test "close keeps the menu shortcut alive and application quit exits" {
+    provide { ui.WindowHost, MenuBar } {
+        let assert .Some(output) = transcript("", 0)
+        let s = State { config: Config { hotkey: "Ctrl+Option+Space" }, config_path: "", host: 0, global: true, output: move output }
+        let scene = ui.Scene.new<Msg>(404.0, 312.0)
+        let shell = ui.Window.headless(.Dark)
+        let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+        let close = ui.engine.HostEvent { kind: ui.engine.EV_QUIT, a: 0, b: 0, mods: 0, t_ns: 1 }
+        let key = ui.engine.HostEvent { kind: ui.engine.EV_HOTKEY, a: 1, b: 0, mods: 0, t_ns: 2 }
+        assert handle_events(mut shell, mut scene, mut s, [close, key], true)
+        assert s.pending.len() == 1
+        assert s.pending[0] is .Press
+        assert !handle_events(mut shell, mut scene, mut s, [close], false)
+        let quit = close
+        quit.mods = ui.QUIT_APP
+        assert !handle_events(mut shell, mut scene, mut s, [quit], true)
+    }
+}
+
+test "letting go before the microphone is ready cancels and keeps the last transcript" {
+    provide { std.sys.Host, ui.WindowHost, Paste } {
+        let assert .Some(output) = transcript("আগের লেখা", 1)
+        let s = State { config: Config {}, config_path: "", host: 0, starting: true, held: true, paste_target: 123, output: move output }
+        let child: Option<std.sys.IoChild> = .None
+        defer { if move child is .Some(job) { job.abort() } }
+        update(mut s, .Press, mut child)
+        assert s.held && s.starting
+        update(mut s, .Release, mut child)
+        assert !s.held && !busy(s)
+        assert s.paste_target == 0
+        assert s.output.doc.text() == "আগের লেখা"
+        // A late release must not stop a recording started with the mouse.
+        s.phase = .Recording
+        update(mut s, .Release, mut child)
+        assert s.phase is .Recording
+    }
+}
+
+test "paste status keeps a clipboard fallback when permission or focus changes" {
+    assert delivery_result(0) == .Changed
+    assert delivery_result(1) == .Sent
+    assert delivery_result(2) == .Permission
+    assert delivery_result(3) == .Failed
+    let assert .Some(output) = transcript("পরীক্ষা", 1)
+    let s = State { config: Config {}, config_path: "", host: 0, phase: .Done, output: move output }
+    assert status(s) == "Copied!"
+    s.delivery = .Sent
+    assert status(s) == "Paste sent"
+    s.delivery = .Failed
+    assert status(s).contains("⌘V")
+    s.delivery = .Permission
+    assert status(s).contains("Accessibility")
+    s.delivery = .Changed
+    assert status(s).contains("Copied")
+}
+
+test "a missing or stale application target cannot receive a paste" {
+    provide { Paste } {
+        assert Paste.send(0) == 0
+        // Outside the macOS PID range. No keyboard event may be generated.
+        assert delivery_result(Paste.send(2147483647)) == .Changed
+    }
+}
+
+test "the compact window routes clicks on the microphone, language segment and copy icon" {
+    provide { ui.WindowHost } {
+        let assert .Some(output) = transcript("বাংলা", 1)
+        let s = State { config: Config {}, config_path: "", host: 0, output: move output }
+        let scene = ui.Scene.new<Msg>(408.0, 336.0)
+        let shell = ui.Window.headless(.Light)
+        let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+        scene.input_with(mut s, .Down { x: 296.0, y: 299.0 }, draw, on)
+        scene.input_with(mut s, .Up { x: 296.0, y: 299.0 }, draw, on)
+        assert s.pending.len() == 1 && s.pending[0] is .Toggle
+        scene.input_with(mut s, .Down { x: 84.0, y: 70.0 }, draw, on)
+        scene.input_with(mut s, .Up { x: 84.0, y: 70.0 }, draw, on)
+        assert s.pending.len() == 2 && s.pending[1] is .Language("auto")
+        scene.input_with(mut s, .Down { x: 332.0, y: 124.0 }, draw, on)
+        scene.input_with(mut s, .Up { x: 332.0, y: 124.0 }, draw, on)
+        assert s.pending.len() == 3 && s.pending[2] is .Copy
+    }
+}
+
+test "unsupported settings keep usable defaults and preserve the file" {
+    provide { std.sys.MemFs } {
+        let assert .Some(output) = transcript("", 0)
+        let s = State { config: Config {}, config_path: "config.json", host: 0, output: move output }
+        let invalid = Config { language: "bn", hotkey: "NotAKey" }
+        save_config(s.config_path, invalid)?
+        configure(mut s)
+        assert s.phase is .Error
+        assert s.config.hotkey == "RightOption"
+        let original = load_config(s.config_path)?
+        assert original.hotkey == "NotAKey"
+    }
+}

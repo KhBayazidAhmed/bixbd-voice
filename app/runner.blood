@@ -1,0 +1,82 @@
+namespace voice
+
+// Blood makes process handles linear. Every path must retain or reap each child.
+fn keep_worker(mut child: Option<std.sys.IoChild>, move job: std.sys.IoChild) needs { std.sys.Process } {
+    let previous = std.mem.replace(mut child, .Some(move job))
+    if move previous is .Some(old) { old.abort() }
+}
+
+fn start(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process } {
+    let cmd = std.sys.command(s.worker_path)
+    std.sys.arg(mut cmd, s.config.language)
+    let job = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch {
+        std.sys.IoError {} => { problem(mut s, "Cannot launch VoiceWorker."); return }
+    }
+    keep_worker(mut child, move job)
+    s.response.clear()
+    s.phase = .Idle
+    s.starting = true
+}
+
+fn stop(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process } {
+    let .Some(job) = move child.take() else { problem(mut s, "Recorder unavailable."); return }
+    job.write_all("stop\n") catch {
+        std.sys.IoError {} => {
+            job.abort()
+            problem(mut s, "Recorder disconnected.")
+            return
+        }
+    }
+    job.close_stdin()
+    s.phase = .Transcribing
+    keep_worker(mut child, move job)
+}
+
+// Read only the available pipe data. The event loop stays responsive during inference.
+fn poll(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process, ui.WindowHost, Paste } {
+    let .Some(job) = move child.take() else { return }
+    let count = job.read_stdout_within(mut s.response, 0) catch {
+        std.sys.IoError { kind, .. } => {
+            if !(kind is .TimedOut) {
+                job.abort()
+                problem(mut s, "Cannot read VoiceWorker output.")
+                return
+            }
+            keep_worker(mut child, move job)
+            return
+        }
+    }
+    if count == 0 {
+        let result = job.close() catch {
+            std.sys.IoError {} => { problem(mut s, "VoiceWorker failed."); return }
+        }
+        if result.status != std.sys.Exit.Code(0) {
+            let reason = result.stderr.trim()
+            problem(mut s, if reason.is_empty() { "VoiceWorker failed." } else { reason.clone() })
+            return
+        }
+        if !(s.phase is .Transcribing) { problem(mut s, "Recording interrupted."); return }
+        let text = (s.response.to_str() ?? "").trim()
+        s.response.clear()
+        if text.is_empty() { problem(mut s, "No speech detected."); return }
+        s.revision += 1
+        let .Some(output) = transcript(text.clone(), s.revision) else {
+            problem(mut s, "Cannot display text.")
+            return
+        }
+        s.output = move output
+        let target = s.paste_target
+        s.paste_target = 0
+        copy_text(mut s)
+        if s.phase is .Done && target != 0 {
+            s.delivery = delivery_result(Paste.send(target))
+        }
+        return
+    }
+    if s.starting && (s.response.to_str() ?? "") == "READY\n" {
+        s.starting = false
+        s.phase = .Recording
+        s.response.clear()
+    }
+    keep_worker(mut child, move job)
+}

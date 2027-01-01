@@ -1,0 +1,58 @@
+namespace voice
+
+extern service MenuBar {
+    fn dark() -> u32 = "voice_status_dark"
+    fn key_down(right_option: u32) -> u32 = "voice_status_key_down"
+    fn install() -> u32 = "voice_status_install"
+    fn action() -> u32 = "voice_status_action"
+    fn yield_focus() = "voice_status_yield_focus"
+    fn feedback(code: u32) = "voice_status_feedback"
+    fn stage(stage: u32) = "voice_status_stage"
+    fn remove() = "voice_status_remove"
+}
+
+fn handle_events(mut window: ui.Window, mut scene: ui.Scene<Msg>, mut s: State,
+    events: [ui.engine.HostEvent], has_menu: bool) -> bool needs { ui.WindowHost, MenuBar } {
+    for event in events {
+        if event.kind == ui.engine.EV_QUIT {
+            if !has_menu || (event.mods & ui.QUIT_APP) != 0 { return false }
+            window.set_visible(false)
+            MenuBar.yield_focus()
+        } else if event.kind == ui.EV_REOPEN {
+            window.set_visible(true)
+            scene.invalidate()
+        } else if !window.route_event_with(event, mut scene, mut s, draw, on) {
+            return false
+        }
+    }
+    let dark = MenuBar.dark() != 0
+    if s.dark != dark {
+        s.dark = dark
+        let _ = window.set_theme(if dark { .Dark } else { .Light })
+        scene.invalidate()
+    }
+    let action = MenuBar.action()
+    if action != 0 {
+        window.set_visible(action == 1)
+        if action == 2 { MenuBar.yield_focus() }
+        if action == 1 { scene.invalidate() }
+    }
+    true
+}
+
+// Status item codes are shared with native/status.m.
+fn show_status(s: State) needs { MenuBar } {
+    match s.phase {
+        .Idle => MenuBar.stage(0)
+        .Recording => MenuBar.stage(1)
+        .Transcribing => MenuBar.stage(2)
+        .Error => MenuBar.feedback(5)
+        .Done => MenuBar.feedback(match s.delivery {
+            .Copied => 0
+            .Sent => 1
+            .Permission => 2
+            .Failed => 3
+            .Changed => 4
+        })
+    }
+}

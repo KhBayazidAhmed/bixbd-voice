@@ -1,0 +1,21 @@
+# Blood and macOS build outputs
+.build/
+.blood/
+*.app/
+.DS_Store
+/voice
+
+# Local settings, model weights and recordings
+.env
+.env.*
+config.json
+.tinyasr-app/
+models/
+*.tzf
+*.onnx
+*.bin
+*.m4a
+*.aiff
+*.wav
+!tests/samples/bn_bd_camera.wav
+!tests/samples/bn_bd_mountain.wav

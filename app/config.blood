@@ -1,0 +1,37 @@
+namespace voice
+
+@derive(std.Json)
+struct Config {
+    language: str = "bn"
+    hotkey: str = "RightOption"
+}
+
+fn save_config(path: str, config: Config) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write_atomic(path, std.json.encode(config))?
+}
+
+fn load_config(path: str) -> Config needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !std.sys.Fs.exists(path)? {
+        save_config(path, Config {})?
+        return Config {}
+    }
+    std.json.decode<Config>(std.sys.Fs.read_text(path)?)?
+}
+
+fn shortcut(name: str) -> Option<ui.Mods> {
+    match name {
+        "Ctrl+Option+Space" => .Some(ui.Mods { ctrl: true, opt: true })
+        "Cmd+Shift+Space" => .Some(ui.Mods { cmd: true, shift: true })
+        "Ctrl+Shift+Space" => .Some(ui.Mods { ctrl: true, shift: true })
+        _ => .None
+    }
+}
+
+fn configure(mut s: State) needs { std.sys.Fs } {
+    let config: Option<Config> = try load_config(s.config_path)
+    let .Some(settings) = move config else { problem(mut s, "Cannot load config.json."); return }
+    let lang = settings.language == "auto" || settings.language == "bn" || settings.language == "en"
+    let key = settings.hotkey == "RightOption" || shortcut(settings.hotkey).is_some()
+    if !lang || !key { problem(mut s, "Invalid language or hotkey in config.json."); return }
+    s.config = move settings
+}

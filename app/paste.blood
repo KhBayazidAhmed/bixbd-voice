@@ -1,0 +1,31 @@
+namespace voice
+
+extern service Paste {
+    fn access() -> u32 = "voice_paste_access"
+    fn target() -> u32 = "voice_paste_target"
+    fn send(pid: u32) -> u32 = "voice_paste_send"
+}
+
+@derive(Copy, Eq)
+enum Delivery { Copied, Sent, Changed, Permission, Failed }
+
+// macOS confirms permission to send the shortcut. The receiving app decides
+// whether the current field accepts paste.
+fn delivery_result(code: u32) -> Delivery {
+    match code {
+        0 => .Changed
+        1 => .Sent
+        2 => .Permission
+        _ => .Failed
+    }
+}
+
+fn copy_text(mut s: State) needs { ui.WindowHost } {
+    if s.output.doc.is_empty() { return }
+    if ui.engine.host_clipboard_write(s.host, s.output.doc.text()) {
+        s.delivery = .Copied
+        s.phase = .Done
+    } else {
+        problem(mut s, "Clipboard unavailable.")
+    }
+}
