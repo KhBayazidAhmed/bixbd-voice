@@ -5,6 +5,13 @@ struct Config {
     language: str = "bn"
     model: str = "offline"
     hotkey: str = "RightOption"
+    pause_media: bool = false
+}
+
+@derive(std.Json)
+struct SettingsReply {
+    model: str = "offline"
+    pause_media: bool = false
 }
 
 fn save_config(path: str, config: Config) needs { std.sys.Fs } fails { std.sys.IoError } {

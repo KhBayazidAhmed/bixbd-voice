@@ -25,11 +25,15 @@ fn launch_worker(mut s: State, mut child: Option<std.sys.IoChild>, settings: boo
     if settings {
         std.sys.arg(mut cmd, "--settings")
         std.sys.arg(mut cmd, s.config.model)
+        std.sys.arg(mut cmd, if s.config.pause_media { "1" } else { "0" })
     } else {
         std.sys.arg(mut cmd, s.config.language)
         if s.config.model != "offline" {
             std.sys.arg(mut cmd, "--soniox")
             std.sys.arg(mut cmd, s.config.model)
+        }
+        if s.config.pause_media {
+            std.sys.arg(mut cmd, "--pause-media")
         }
     }
     let job = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch {
@@ -82,13 +86,18 @@ fn poll(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Proces
             return
         }
         if settings {
-            let model = (s.response.to_str() ?? "").trim()
-            if model.is_empty() { return }
-            if !valid_model(model) { problem(mut s, "Invalid transcription model."); return }
-            let previous = std.mem.replace(mut s.config.model, model.clone())
+            let raw = (s.response.to_str() ?? "").trim()
+            if raw.is_empty() { return }
+            let parsed: Option<SettingsReply> = try std.json.decode<SettingsReply>(raw)
+            let .Some(reply) = move parsed else { problem(mut s, "Invalid settings response."); return }
+            if !valid_model(reply.model) { problem(mut s, "Invalid transcription model."); return }
+            let previous = std.mem.replace(mut s.config.model, reply.model.clone())
+            let prev_pause = s.config.pause_media
+            s.config.pause_media = reply.pause_media
             save_config(s.config_path, s.config) catch {
                 std.sys.IoError {} => {
                     s.config.model = move previous
+                    s.config.pause_media = prev_pause
                     problem(mut s, "Cannot save settings.")
                 }
             }

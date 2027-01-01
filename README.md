@@ -74,7 +74,7 @@ Speech runs locally. Text containing Bangla script uses [Piper’s Bangladesh Be
 
 ## Settings
 
-In a source build, click the gear beside **ⓘ**. **Offline · TinyASR** is the default. To use Soniox, select **stt-rt-v6** or the older **stt-rt-v5**, paste a [Soniox API key](https://console.soniox.com/) and click **Save**. A blank field keeps the saved key. To remove it, choose Offline, clear the field, tick **Delete saved key** and save. Voice stores the key in `~/.tinyasr-app/soniox.key` (owner-only `0600` permissions) on macOS and Windows Credential Manager on Windows.
+In a source build, click the gear beside **ⓘ**. **Offline · TinyASR** is the default. To use Soniox, select **stt-rt-v6** or the older **stt-rt-v5**, paste a [Soniox API key](https://console.soniox.com/) and click **Save**. A blank field keeps the saved key. To remove it, choose Offline, clear the field, tick **Delete saved key** and save. Voice stores the key in `~/.tinyasr-app/soniox.key` (owner-only `0600` permissions) on macOS and Windows Credential Manager on Windows. On macOS, tick **Pause media while dictating** to pause active audio or video playback during transcription and resume it automatically when done.
 
 With Soniox selected, Voice streams audio live to Soniox while you speak and shows Soniox's live preview in the HUD. Speak still runs locally. Soniox needs internet access and may charge for usage. বাংলা and English provide language hints. Auto leaves language selection to Soniox. If a request fails, Voice displays an error and keeps your previous text.
 

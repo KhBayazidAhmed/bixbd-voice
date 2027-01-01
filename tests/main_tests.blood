@@ -257,9 +257,15 @@ test "existing settings stay offline" {
         let c = load_config("config.json")?
         assert c.model == "offline"
         assert c.language == "en"
+        assert !c.pause_media
         c.model = "stt-rt-v6"
+        c.pause_media = true
         save_config("config.json", c)?
-        assert load_config("config.json")?.model == "stt-rt-v6"
+        let saved = load_config("config.json")?
+        assert saved.model == "stt-rt-v6"
+        assert saved.pause_media
+        let reply = std.json.decode<SettingsReply>("{\"model\":\"stt-rt-v6\",\"pause_media\":true}")?
+        assert reply.model == "stt-rt-v6" && reply.pause_media
     }
 }
 

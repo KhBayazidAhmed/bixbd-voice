@@ -381,28 +381,40 @@ def capture(runtime, language, cloud=None):
 def main():
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace", newline="\n")
-    cloud = None
-    if len(sys.argv) == 3 and sys.argv[1] == "--settings":
+    args = sys.argv[1:]
+    if len(args) in (2, 3) and args[0] == "--settings":
         sys.path.insert(0, str(HERE))
         from soniox_windows import settings
-        settings(sys.argv[2])
+        settings(args[1], len(args) == 3 and args[2] == "1")
         return
-    if len(sys.argv) == 4 and sys.argv[2] == "--soniox":
-        sys.path.insert(0, str(HERE))
-        from soniox_windows import credential, MODELS
-        if sys.argv[3] not in MODELS[1:]:
-            raise ValueError("Invalid Soniox model.")
-        key = credential()
-        if not key:
-            raise ValueError("Add a Soniox key in Settings.")
-        cloud = (sys.argv[3], key)
-    if (not cloud and len(sys.argv) not in (2, 3)) or sys.argv[1] not in ("auto", "bn", "en"):
+    if not args or args[0] not in ("auto", "bn", "en"):
         raise ValueError("Usage: VoiceWorker bn|auto|en [recording.wav]")
-    language = sys.argv[1]
-    if len(sys.argv) == 3:
-        result = Runtime().recognize(read_wav(sys.argv[2]), language)
-    else:
-        result = capture(None if cloud else Runtime(), language, cloud)
+    language = args[0]
+    if len(args) == 2 and not args[1].startswith("--"):
+        result = Runtime().recognize(read_wav(args[1]), language)
+        if result:
+            print(result, flush=True)
+        return
+    cloud = None
+    index = 1
+    while index < len(args):
+        if args[index] == "--soniox":
+            if index + 1 >= len(args):
+                raise ValueError("Invalid Soniox model.")
+            sys.path.insert(0, str(HERE))
+            from soniox_windows import credential, MODELS
+            if args[index + 1] not in MODELS[1:]:
+                raise ValueError("Invalid Soniox model.")
+            key = credential()
+            if not key:
+                raise ValueError("Add a Soniox key in Settings.")
+            cloud = (args[index + 1], key)
+            index += 2
+        elif args[index] == "--pause-media":
+            index += 1
+        else:
+            raise ValueError("Usage: VoiceWorker bn|auto|en [recording.wav]")
+    result = capture(None if cloud else Runtime(), language, cloud)
     if result:
         print(result, flush=True)
 

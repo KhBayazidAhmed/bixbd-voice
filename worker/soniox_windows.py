@@ -41,7 +41,7 @@ def credential(value=None):
     raise ValueError("Cannot access Windows Credential Manager.")
 
 
-def settings(current):
+def settings(current, pause_media=False):
     import tkinter as tk
     from tkinter import ttk, messagebox
     root = tk.Tk()
@@ -80,7 +80,7 @@ def settings(current):
         except ValueError as error:
             messagebox.showerror("Settings", str(error), parent=root)
             return
-        print(selected, flush=True)
+        print(json.dumps({"model": selected, "pause_media": bool(pause_media)}), flush=True)
         root.destroy()
 
     ttk.Button(panel, text="Save", command=save).pack(side="right")
