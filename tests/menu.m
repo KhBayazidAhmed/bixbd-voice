@@ -30,6 +30,13 @@ int main(void) {
             styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
         window.title = @"Voice";
         assert(voice_status_install());
+        NSAttributedString *credits = voiceCredits();
+        for (NSString *label in @[@"info.bixbd@gmail.com", @"bixbd.com", @"GitHub"]) {
+            NSRange range = [credits.string rangeOfString:label];
+            assert(range.location != NSNotFound);
+            NSURL *link = [credits attribute:NSLinkAttributeName atIndex:range.location effectiveRange:nil];
+            assert(link && [link.scheme isEqualToString:([label containsString:@"@"] ? @"mailto" : @"https")]);
+        }
         pump(0.25);
         CGFloat width = status.item.button.frame.size.width;
         checkSlot(width, @"Ready");

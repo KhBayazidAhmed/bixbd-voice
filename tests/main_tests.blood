@@ -46,7 +46,7 @@ test "a failed recording keeps the last transcript and releases the controls" {
 }
 
 test "the shared editor supports typing, replacement and Bangla selection" {
-    provide { std.sys.Host, ui.WindowHost, Paste } {
+    provide { std.sys.Host, ui.WindowHost, Paste, MenuBar } {
         let assert .Some(output) = transcript("বাংলায় কথা বলছি।", 1)
         let s = State { config: Config { hotkey: "Ctrl+Option+Space" }, config_path: "", host: 0, output: move output }
         let scene = ui.Scene.new<Msg>(404.0, 312.0)
@@ -93,7 +93,7 @@ test "close keeps the menu shortcut alive and application quit exits" {
 }
 
 test "letting go before the microphone is ready cancels and keeps the last transcript" {
-    provide { std.sys.Host, ui.WindowHost, Paste } {
+    provide { std.sys.Host, ui.WindowHost, Paste, MenuBar } {
         let assert .Some(output) = transcript("আগের লেখা", 1)
         let s = State { config: Config {}, config_path: "", host: 0, starting: true, held: true, paste_target: 123, output: move output }
         let child: Option<std.sys.IoChild> = .None
@@ -156,6 +156,9 @@ test "the compact window routes clicks on the microphone, language segment and c
         scene.input_with(mut s, .Down { x: 278.0, y: 124.0 }, draw, on)
         scene.input_with(mut s, .Up { x: 278.0, y: 124.0 }, draw, on)
         assert s.pending.len() == 4 && s.pending[3] is .Speak
+        scene.input_with(mut s, .Down { x: 378.0, y: 24.0 }, draw, on)
+        scene.input_with(mut s, .Up { x: 378.0, y: 24.0 }, draw, on)
+        assert s.pending.len() == 5 && s.pending[4] is .Info
     }
 }
 

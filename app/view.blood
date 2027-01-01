@@ -146,12 +146,23 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         pad: ui.Insets { left: 16.0, right: 16.0, top: 6.0, bottom: 16.0 }
     })
     v.col("voice", ui.Box { h: .Fill, gap: 12.0, style: bg }) { mut v =>
-        v.row("brand", ui.Box { h: .Fixed(36.0), align: .Center, justify: .Center, gap: 5.0 }) { mut v =>
-            if !s.bundle.is_empty() {
-                v.icon("logo", s.bundle, ui.Size { w: 28.0, h: 28.0 }, ui.IconSpec { kind: .File, tint: .Native {} })
+        v.row("brand", ui.Box { h: .Fixed(36.0), align: .Center }) { mut v =>
+            v.spacer("balance", .Fixed(28.0), .Fill)
+            v.row("identity", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 5.0 }) { mut v =>
+                if !s.bundle.is_empty() {
+                    v.icon("logo", s.bundle, ui.Size { w: 28.0, h: 28.0 }, ui.IconSpec { kind: .File, tint: .Native {} })
+                }
+                let title = ink(mut v, tone(s.dark, 0x202023, 0xf6f6fa), 15.0, ui.FACE_SEMIBOLD)
+                v.text("title", "BixBD Voice", title)
             }
-            let title = ink(mut v, tone(s.dark, 0x202023, 0xf6f6fa), 15.0, ui.FACE_SEMIBOLD)
-            v.text("title", "BixBD Voice", title)
+            let tint = tone(s.dark, 0x64646c, 0xb3b3ba)
+            let info = v.style(ui.Style { corners: .Circle, hover_bg: .Some(tint.with_alpha(0.10)),
+                pressed_bg: .Some(tint.with_alpha(0.20)) })
+            v.row("info", ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: info }) { mut v =>
+                v.on_click(.Info)
+                v.describe_label("About BixBD Voice")
+                v.system_symbol("icon", "info.circle", 18.0, 16.0, 1, .Color { color: tint })
+            }
         }
         let track = v.style(ui.Style { bg: .Some(tone(s.dark, 0xe6e6ea, 0x38383c)), pad: ui.Insets.all(3.0), radius: 8.0 })
         v.stack("language", ui.Box { h: .Fixed(32.0), style: track }) { mut v =>

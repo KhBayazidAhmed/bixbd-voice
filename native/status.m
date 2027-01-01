@@ -3,6 +3,35 @@
 #import <Carbon/Carbon.h>
 #import <IOKit/hidsystem/IOLLEvent.h>
 
+static NSAttributedString *voiceCredits(void) {
+    NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
+    style.alignment = NSTextAlignmentCenter;
+    style.lineSpacing = 4;
+    NSMutableAttributedString *credits = [[NSMutableAttributedString alloc]
+        initWithString:@"info.bixbd@gmail.com\nbixbd.com   ·   GitHub"
+        attributes:@{NSFontAttributeName: [NSFont systemFontOfSize:13], NSParagraphStyleAttributeName: style}];
+    NSDictionary *links = @{
+        @"info.bixbd@gmail.com": @"mailto:info.bixbd@gmail.com",
+        @"bixbd.com": @"https://www.bixbd.com/",
+        @"GitHub": @"https://github.com/KhBayazidAhmed/bixbd-voice"
+    };
+    for (NSString *label in links) {
+        [credits addAttribute:NSLinkAttributeName value:[NSURL URLWithString:links[label]]
+                        range:[credits.string rangeOfString:label]];
+    }
+    return credits;
+}
+
+void voice_status_about(void) {
+    @autoreleasepool {
+        [NSApp activateIgnoringOtherApps:YES];
+        [NSApp orderFrontStandardAboutPanelWithOptions:@{
+            NSAboutPanelOptionApplicationName: @"BixBD Voice",
+            NSAboutPanelOptionCredits: voiceCredits()
+        }];
+    }
+}
+
 // AppKit dispatches these actions on Blood's window thread. Defer window
 // changes until the current AppKit event has returned to the Blood loop.
 @interface VoiceStatus : NSObject
@@ -14,10 +43,17 @@
 @end
 
 @implementation VoiceStatus
+- (void)about:(id)sender {
+    voice_status_about();
+}
+
 - (void)toggle:(NSStatusBarButton *)button {
     NSEvent *event = NSApp.currentEvent;
     if (event.type == NSEventTypeRightMouseUp || (event.modifierFlags & NSEventModifierFlagControl)) {
         NSMenu *menu = [[NSMenu alloc] init];
+        NSMenuItem *about = [menu addItemWithTitle:@"About BixBD Voice" action:@selector(about:) keyEquivalent:@""];
+        about.target = self;
+        [menu addItem:NSMenuItem.separatorItem];
         NSMenuItem *quit = [menu addItemWithTitle:@"Quit Voice" action:@selector(terminate:) keyEquivalent:@"q"];
         quit.target = NSApp;
         [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSMinY(button.bounds)) inView:button];

@@ -5,6 +5,7 @@ extern service MenuBar {
     fn dark() -> u32 = "voice_status_dark"
     fn key_down(right_option: u32) -> u32 = "voice_status_key_down"
     fn install() -> u32 = "voice_status_install"
+    fn about() = "voice_status_about"
     fn action() -> u32 = "voice_status_action"
     fn reveal() = "voice_status_reveal"
     fn yield_focus() = "voice_status_yield_focus"

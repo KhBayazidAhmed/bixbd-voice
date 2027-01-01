@@ -3,7 +3,7 @@ namespace voice
 @derive(Copy, Eq)
 enum Phase { Idle, Recording, Transcribing, Done, Error }
 
-enum Msg { Toggle, Press, Release, Language(str), Copy, Speak, Edit(ui.EditorChange) }
+enum Msg { Info, Toggle, Press, Release, Language(str), Copy, Speak, Edit(ui.EditorChange) }
 
 struct Transcript {
     doc: ui.SharedDocument
@@ -65,8 +65,9 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 }
 
 fn update(mut s: State, move msg: Msg, mut child: Option<std.sys.IoChild>)
-    needs { std.sys.Fs, std.sys.Process, std.sys.Env, ui.WindowHost, Paste } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Env, ui.WindowHost, Paste, MenuBar } {
     match move msg {
+        .Info => MenuBar.about()
         .Press => {
             if !busy(s) {
                 s.paste_target = Paste.target()
