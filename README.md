@@ -1,17 +1,32 @@
-# BixBD Voice — Offline Bangla voice typing and text-to-speech for Mac
+# BixBD Voice — Offline Bangla voice typing and text-to-speech for Mac and Windows
 
-Hold **right Option (⌥)** to dictate in Bangla or English. Release it to paste into the app you were using. To hear the words aloud, click **Speak**. BixBD Voice runs in the macOS menu bar and works offline after setup.
+Hold **right Option (⌥)** on Mac or **right Alt** on Windows to dictate in Bangla or English. Release to paste in the focused app. Click **Speak** to read the text aloud.
 
-**বাংলা ভয়েস টাইপিং** করতে ডান ⌥ চেপে ধরে কথা বলুন। ছেড়ে দিলে কার্সর যেখানে ছিল সেখানে লেখা পেস্ট হবে। বাংলা বা ইংরেজি লেখা শুনতে **Text** বক্সে লিখুন বা পেস্ট করুন, তারপর **Speak** চাপুন।
+**বাংলা ভয়েস টাইপিং** করতে ম্যাকে ডান **Option** বা উইন্ডোজে ডান **Alt** ধরে কথা বলুন। ছেড়ে দিলে কার্সর যেখানে ছিল সেখানে লেখা পেস্ট হবে। লেখা শুনতে **Text** বক্সে লিখুন বা পেস্ট করুন, তারপর **Speak** চাপুন।
 
-[Build and install](#build-and-install) · [Dictation](#dictation) · [Text-to-speech](#text-to-speech) · [MIT license](LICENSE)
+## Download
+
+| Platform | Package | Installation |
+| --- | --- | --- |
+| Apple Silicon · macOS 15+ | [Download DMG](https://github.com/KhBayazidAhmed/bixbd-voice/releases/download/v0.1.0/BixBD-Voice-v0.1.0-macOS-arm64.dmg) | Quit Voice. Drag Voice.app into Applications and open it there. |
+| Windows 11 · x64 | [Download ZIP](https://github.com/KhBayazidAhmed/bixbd-voice/releases/download/v0.1.0/BixBD-Voice-v0.1.0-Windows-x64.zip) | Extract the entire folder and open Voice.exe. Keep its adjacent files together. |
+
+Both packages include the offline models and Python runtime. English playback uses an installed system voice. The Mac build is ad hoc signed and lacks Apple notarization. The Windows build is unsigned. Your OS may warn or block launch. [Release notes and SHA-256 checksums](https://github.com/KhBayazidAhmed/bixbd-voice/releases/tag/v0.1.0)
+
+[Build from source](#build-from-source) · [Dictation](#dictation) · [Text-to-speech](#text-to-speech) · [MIT license](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/voice-dark.png">
   <img src="docs/voice-light.png" width="408" alt="BixBD Voice with a Bengali transcript, Speak and Copy controls, and a Record button">
 </picture>
 
-## Build and install
+## Build from source
+
+### Windows
+
+Use x64 Developer PowerShell 7.4+ with Visual Studio C++ tools, Clang, Rust, Git, Python 3.12+, uv 0.11.7 and Blood 0.0.30 on PATH. Run `./scripts/windows.ps1` in the checkout. It builds, tests and packages the executable in `.build/release/`. The [Windows workflow](.github/workflows/windows.yml) shows the tested toolchain setup.
+
+### macOS
 
 You need an Apple Silicon Mac with macOS 15 or later, Xcode Command Line Tools with Apple Clang 17+, Rust with Cargo supporting edition 2024, [uv](https://docs.astral.sh/uv/) and [Blood 0.0.30](https://github.com/anomalyco/blood/tree/v0.0.30). The first build downloads the runtime, models and Python dependencies.
 
@@ -23,7 +38,13 @@ cd bixbd-voice
 
 Quit any running copy of Voice, move the entire `Voice.app` to **Applications** and open it there. The build verifies the cached models and reuses a signed bundle when the inputs match. Remove `.build/voice.inputs` to force a rebuild after changing toolchains.
 
+For a self-contained DMG, install Python 3.12+ and run `./scripts/macos.sh`. Release builds on both platforms include [third-party notices](THIRD-PARTY.md). The packaging scripts also create a companion source archive.
+
 ## Dictation
+
+On Windows, allow microphone access for desktop apps, select a physical default microphone, and hold **right Alt** in your text field. Check the notification area for Voice. Click the tray icon to show or hide the window, or right-click for About and Quit. If your layout maps right Alt to AltGr, use **Record** and **Stop** or configure `Ctrl+Shift+Space`. The Windows worker rejects loopback inputs and devices whose hardware identity it cannot verify. Keep the original field focused and release other modifiers before paste. If the target rejects automatic paste, use **Ctrl+V**.
+
+### Mac controls
 
 1. Open Voice and allow microphone access. Enable **Voice** in **System Settings → Privacy & Security → Accessibility** for automatic paste.
 2. Click in a text field and hold **right Option (⌥)**. Speak when the red dot and microphone bars appear above the Dock. One line of live text appears just above the meter. The newest words stay visible as earlier ones scroll out. The draft may change as you speak.
@@ -47,9 +68,9 @@ The icon changes in place. Hover for details. Voice respects **System Settings �
 
 ## Text-to-speech
 
-Click in **Text** to type, paste with **⌘V**, or edit a transcript. Click **Speak** to read the whole box aloud and **Stop** to end playback. Starting a recording also stops playback. A successful transcription replaces the box. Copy any draft you want to keep before recording again.
+Click in **Text** to type, paste with **⌘V** or **Ctrl+V**, or edit a transcript. Click **Speak** to read the whole box aloud and **Stop** to end playback. Starting a recording also stops playback. A successful transcription replaces the box. Copy any draft you want to keep before recording again.
 
-Speech runs locally. Text containing Bangla script uses [Piper’s Bangladesh Bengali voice](https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/bn/bn_BD/google/medium) with speaker 0, including mixed-language text. Other text uses the macOS English voice Samantha. The language selector controls dictation. Speak reads the text through a local pipe and leaves the clipboard alone.
+Speech runs locally. Text containing Bangla script uses [Piper’s Bangladesh Bengali voice](https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/bn/bn_BD/google/medium) with speaker 0, including mixed-language text. Other text uses Samantha on macOS or the default Windows system speech voice. The language selector controls dictation. Speak reads the text through a local pipe and leaves the clipboard alone.
 
 ## Settings
 
@@ -59,9 +80,11 @@ Choose **বাংলা**, **English** or **Auto**. Auto starts the preview aft
 {"language":"bn","hotkey":"RightOption"}
 ```
 
-The defaults are shown above. Other language values are `en` and `auto`. Other hotkeys are `Ctrl+Option+Space`, `Ctrl+Shift+Space` and `Cmd+Shift+Space`. Release Space to finish. “In app” means the global shortcut could not be registered.
+On Windows, `~` means your user profile and `RightOption` maps to right Alt. Use `Ctrl+Shift+Space` for an alternative. The defaults are shown above. Other language values are `en` and `auto`. On Mac, other hotkeys are `Ctrl+Option+Space`, `Ctrl+Shift+Space` and `Cmd+Shift+Space`. Release Space to finish. “In app” means the global shortcut could not be registered.
 
 ## Troubleshooting
+
+For a damaged download or missing model, verify the SHA-256 digest and reinstall the entire package. Windows users may need the [Microsoft Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) for ONNX Runtime. The following steps cover Mac builds. The model and speech scripts apply to local source builds.
 
 - **Cannot launch VoiceWorker** — Quit from the menu bar and reopen the moved app. Check that the whole bundle was installed.
 - **Microphone unavailable** — Check System Settings → Privacy & Security → Microphone.
@@ -71,15 +94,15 @@ The defaults are shown above. Other language values are `en` and `auto`. Other h
 
 ## Local data
 
-Voice keeps the current text and its undo steps in memory. Each successful recording replaces that text. The system clipboard can retain a copy after Voice closes. The app writes temporary WAV files for recognition and deletes them after completion, cancellation or a handled error. Models, playback dependencies and settings live in `~/.tinyasr-app/`. There is no transcript database.
+Voice keeps the current text and its undo steps in memory. Each successful recording replaces that text. The system clipboard can retain a copy after Voice closes. Windows holds recordings in memory. The Mac app writes temporary WAV files for recognition and deletes them after completion, cancellation or a handled error. Settings live in `~/.tinyasr-app/`. Downloaded releases carry their own models and runtime. Development Mac builds cache them alongside settings. There is no transcript database.
 
 ## Project layout
 
 | Directory | Responsibility |
 | --- | --- |
 | `app/` | Blood window, state, settings, worker lifecycle and clipboard |
-| `native/` | macOS menu bar, modifier keys and paste integration |
-| `worker/` | Swift dictation worker and Python Bangla speech helper |
+| `native/` | macOS menu bar, Windows tray, modifier keys and paste integration |
+| `worker/` | Swift and Windows Python dictation workers and Bangla speech helper |
 | `scripts/` | Model downloads, worker build, icons and checks |
 | `tests/` | Blood tests, native menu checks and public Bangla samples |
 
@@ -114,4 +137,4 @@ The recordings are from [Google Simple Voice Questions 2.0.0](https://huggingfac
 
 [BIXBD](https://www.bixbd.com/) · [info.bixbd@gmail.com](mailto:info.bixbd@gmail.com) · [GitHub issues](https://github.com/KhBayazidAhmed/bixbd-voice/issues)
 
-For bug reports, include your macOS version and steps to reproduce. Please omit private recordings and transcripts.
+For bug reports, include your OS version and steps to reproduce. Please omit private recordings and transcripts.

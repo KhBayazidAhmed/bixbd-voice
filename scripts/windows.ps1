@@ -26,7 +26,9 @@ if ($Stage -in 'All', 'Build') {
 
     $rev = (Select-String '^rev=' scripts/worker.sh).Line.Substring(4)
     if (!(Test-Path "$src/.git")) { git init $src }
-    git -C $src fetch --depth=1 https://github.com/dkaraush/tinyasr.git $rev
+    git -C $src sparse-checkout set src include
+    if (!(git -C $src remote)) { git -C $src remote add origin https://github.com/dkaraush/tinyasr.git }
+    git -C $src fetch --depth=1 --filter=blob:none origin $rev
     git -C $src checkout --detach $rev
     cargo rustc --lib --manifest-path "$src/Cargo.toml" --release --features c-api --offline --crate-type cdylib
     Copy-Item "$src/target/release/tinyasr.dll", worker/windows.py $app

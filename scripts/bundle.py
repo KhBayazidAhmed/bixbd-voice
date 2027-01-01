@@ -53,9 +53,13 @@ shutil.copyfile("worker/speak.py", dest / "speak.py")
 shutil.copyfile("LICENSE", licenses / "Voice.txt")
 shutil.copyfile("THIRD-PARTY.md", dest / "THIRD-PARTY.md")
 shutil.copyfile(runtime / "LICENSE", licenses / "TinyASR.txt")
-blood = Path(shutil.which("blood")).resolve().parent
-for name in ("LICENSE", "UNICODE-LICENSE.txt", "THIRD-PARTY-NOTICES.md"):
-    shutil.copyfile(blood / name, licenses / ("Blood-" + name))
+for name, digest in (
+    ("LICENSE", "b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021"),
+    ("UNICODE-LICENSE.txt", "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"),
+    ("THIRD-PARTY-NOTICES.md", "0be1dcd249c70068ec305d9ce9412d53a1934e66acb0cf0da09eec11f6a68f50"),
+):
+    download(f"https://raw.githubusercontent.com/anomalyco/blood/v0.0.30/{name}",
+             licenses / ("Blood-" + name), digest)
 download("https://raw.githubusercontent.com/snakers4/silero-vad/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/LICENSE",
          licenses / "Silero.txt", "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b")
 pbs = cache / "pbs.tar.gz"
