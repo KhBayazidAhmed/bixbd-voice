@@ -38,6 +38,7 @@ if ($Stage -in 'All', 'Bundle') {
 }
 if ($Stage -in 'All', 'Test') {
     $python = "$app/python/python.exe"
+    & $python -I -B tests/soniox_windows.py "$app"
     & $python -I -B tests/windows.py "$app"
     $process = Start-Process "$app/Voice.exe" -PassThru
     try {

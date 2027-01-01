@@ -218,6 +218,13 @@ class Overlay:
             self.label.configure(text=caption)
         self.window.update()
 
+    def show_finishing(self):
+        self.meter.itemconfigure(self.bar, fill="#38c7ea")
+        self.meter.coords(self.bar, 0, 0, 160, 4)
+        if self.label.cget("text") == "Listening":
+            self.label.configure(text="Finishing…")
+        self.window.update()
+
 
 def preview(runtime, language, audio, captions, done):
     def next_chunk():
@@ -267,7 +274,7 @@ def preview(runtime, language, audio, captions, done):
             runtime.lib.tinyasr_session_free(session)
 
 
-def capture(runtime, language):
+def capture(runtime, language, cloud=None):
     import sounddevice as sd
     index, connected = physical_microphone(sd)
     recording = []
@@ -278,16 +285,20 @@ def capture(runtime, language):
     failed = threading.Event()
     last_block = time.monotonic()
     level = 0.0
+    live = None
 
     def receive(data, frames, timing, status):
         nonlocal last_block, level
-        if status:
+        if status and not getattr(status, "input_overflow", False):
             failed.set()
             raise sd.CallbackAbort
         chunk = data[:, 0].copy()
-        recording.append(chunk)
-        if hud is not None:
-            audio.put(chunk)
+        if live is not None:
+            live.push((chunk.clip(-1, 1) * 32767).astype("<i2").tobytes())
+        else:
+            recording.append(chunk)
+            if hud is not None:
+                audio.put(chunk)
         level = float(np.max(np.abs(chunk)))
         last_block = time.monotonic()
 
@@ -299,18 +310,23 @@ def capture(runtime, language):
 
     hud = None
     thread = None
+    finished = False
     try:
         try:
             hud = Overlay()
         except Exception:
             pass
+        if cloud:
+            from soniox_windows import LiveSession
+            live = LiveSession(language, *cloud, on_caption=captions.put if hud else None)
         threading.Thread(target=lambda: commands.put(sys.stdin.readline().rstrip("\r\n")),
                          daemon=True).start()
         with sd.InputStream(device=index, channels=1, samplerate=RATE, dtype="float32",
                             blocksize=1600, callback=receive,
                             extra_settings=sd.WasapiSettings(auto_convert=True)) as stream:
+            last_block = time.monotonic()
             print("READY", flush=True)
-            if hud:
+            if hud and not cloud:
                 thread = threading.Thread(target=run_preview, daemon=True)
                 thread.start()
             last_check = 0.0
@@ -320,6 +336,8 @@ def capture(runtime, language):
                     if not connected():
                         raise ValueError("The selected microphone disconnected.")
                     last_check = now
+                if live and live.error:
+                    raise live.error
                 if failed.is_set() or not stream.active or time.monotonic() - last_block > 3:
                     raise ValueError("Microphone recording ended unexpectedly.")
                 try:
@@ -338,28 +356,53 @@ def capture(runtime, language):
                 break
         if failed.is_set() or not connected():
             raise ValueError("Microphone recording ended unexpectedly.")
+        done.set()
+        if hud:
+            hud.show_finishing()
+        if live:
+            finished = True
+            return live.finish()
+        if thread:
+            thread.join()
+            thread = None
+        if not recording:
+            raise ValueError("Recording was empty.")
+        return runtime.recognize(np.concatenate(recording), language)
     finally:
         done.set()
+        if live and not finished:
+            live.cancel()
         if hud:
             hud.window.destroy()
         if thread:
             thread.join()
-    if not recording:
-        raise ValueError("Recording was empty.")
-    return runtime.recognize(np.concatenate(recording), language)
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace", newline="\n")
-    if len(sys.argv) not in (2, 3) or sys.argv[1] not in ("auto", "bn", "en"):
+    cloud = None
+    if len(sys.argv) == 3 and sys.argv[1] == "--settings":
+        sys.path.insert(0, str(HERE))
+        from soniox_windows import settings
+        settings(sys.argv[2])
+        return
+    if len(sys.argv) == 4 and sys.argv[2] == "--soniox":
+        sys.path.insert(0, str(HERE))
+        from soniox_windows import credential, MODELS
+        if sys.argv[3] not in MODELS[1:]:
+            raise ValueError("Invalid Soniox model.")
+        key = credential()
+        if not key:
+            raise ValueError("Add a Soniox key in Settings.")
+        cloud = (sys.argv[3], key)
+    if (not cloud and len(sys.argv) not in (2, 3)) or sys.argv[1] not in ("auto", "bn", "en"):
         raise ValueError("Usage: VoiceWorker bn|auto|en [recording.wav]")
     language = sys.argv[1]
-    runtime = Runtime()
     if len(sys.argv) == 3:
-        result = runtime.recognize(read_wav(sys.argv[2]), language)
+        result = Runtime().recognize(read_wav(sys.argv[2]), language)
     else:
-        result = capture(runtime, language)
+        result = capture(None if cloud else Runtime(), language, cloud)
     if result:
         print(result, flush=True)
 

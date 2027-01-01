@@ -88,9 +88,11 @@ with tarfile.open(dist) as archive:
 site = interpreter / ("Lib" if windows else "lib/python3.13") / "site-packages"
 subprocess.run(["uv", "pip", "install", "--target", site, "--python-version", "3.13.12",
                 "--only-binary", ":all:", "--link-mode", "copy", "--no-deps",
+                *(["websockets==15.0.1"] if windows else []),
                 "-r", "worker/speech-requirements.txt"], check=True)
 for folder in ("bin", "Scripts"):
     if (site / folder).exists():
         shutil.rmtree(site / folder)
 if windows:
+    shutil.copyfile("worker/soniox_windows.py", dest / "soniox_windows.py")
     (site / "_sounddevice_data/portaudio-binaries/libportaudio64bit-asio.dll").unlink()

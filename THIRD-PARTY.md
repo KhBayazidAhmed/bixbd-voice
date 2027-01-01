@@ -14,6 +14,8 @@ Python sounddevice includes PortAudio 19.7.0 by Ross Bencina, Phil Burk, and con
 
 ## Recognition
 
+Windows bundles [websockets 15.0.1](https://pypi.org/project/websockets/15.0.1/) for optional Soniox transcription. Its license is included with the Python package.
+
 The TinyASR Rust runtime and the TinyASR recognition and language-identification models are distributed under Apache-2.0. The runtime revision is `388ffb2eb7d3ba39d9c6b39272f2d6a47b1dc454`. Silero VAD carries its own MIT license. [Runtime](https://github.com/dkaraush/tinyasr/tree/388ffb2eb7d3ba39d9c6b39272f2d6a47b1dc454) · [TinyASR model release](https://huggingface.co/TelegramMessenger/TinyASR/tree/d65e22a246e70f607b2f0c8d80a8c15d7b58580a) · [Silero VAD](https://github.com/snakers4/silero-vad)
 
 ## Application and inference runtimes
