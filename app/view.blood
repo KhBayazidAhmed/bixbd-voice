@@ -1,17 +1,18 @@
 namespace voice
 
 fn status(s: State) -> str {
+    if s.settings_open { return "Settings open" }
     if s.speaking { return "Speaking…" }
     if s.starting { return "Starting microphone..." }
     match s.phase {
-        .Idle => "Ready"
+        .Idle => if s.config.model == "offline" { "Ready" } else { "Soniox · ${s.config.model}" }
         .Recording => "Listening..."
         .Transcribing => "Transcribing..."
         .Done => match s.delivery {
             .Copied => "Copied!"
             .Sent => "Paste sent"
             .Changed => "App changed · Copied!"
-            .Permission => "Copied! Enable Voice in Privacy & Security → Accessibility."
+            .Permission => "Copied! Allow Accessibility to paste."
             .Failed => if windows() { "Copied! Press Ctrl+V to paste." } else { "Copied! Press ⌘V to paste." }
         }
         .Error => "Error: ${s.error}"
@@ -90,21 +91,38 @@ fn transcript_area(mut v: ui.View<Msg>, s: State) {
 
 fn actions(mut v: ui.View<Msg>, s: State) {
     let recording = s.phase is .Recording
-    let waiting = s.starting || s.phase is .Transcribing
+    let waiting = s.settings_open || s.starting || s.phase is .Transcribing
+    let needs_access = !windows() && (!s.paste_ready || (s.phase is .Done && s.delivery is .Permission))
     let muted = tone(s.dark, 0x64646c, 0xb3b3ba)
     let accent = tone(s.dark, 0x007e9e, 0x0085a6)
     let danger = tone(s.dark, 0xc53036, 0xd63740)
+    let warn = tone(s.dark, 0xc87000, 0xf5a623)
     v.row("actions", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
         v.col("info", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
             v.row("state", ui.Box { align: .Center, gap: 7.0 }) { mut v =>
-                let dot_color = if recording || s.phase is .Error { danger } else if waiting || s.speaking { accent } else { tone(s.dark, 0x22aa5c, 0x30d475) }
+                let dot_color = if recording || s.phase is .Error { danger } else if waiting || s.speaking { accent } else if s.phase is .Done && s.delivery is .Permission { warn } else { tone(s.dark, 0x22aa5c, 0x30d475) }
                 let dot = v.style(ui.Style { bg: .Some(dot_color), corners: .Circle })
                 v.rect("dot", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: dot })
                 let state = ink(mut v, tone(s.dark, 0x222225, 0xf8f8fa), 13.0, ui.FACE_SEMIBOLD)
                 v.text_box("status", status(s), .Fill, .Hug, state)
                 v.describe_live_polite()
             }
-            if !(s.phase is .Error) && !(s.phase is .Done && s.delivery is .Permission) {
+            if needs_access && !recording && !waiting && !s.speaking && !(s.phase is .Error) {
+                let tint = tone(s.dark, 0xb85d00, 0xffb340)
+                let access = v.style(ui.Style {
+                    pad: ui.Insets.xy(7.0, 2.0), radius: 5.0
+                    bg: .Some(tint.with_alpha(if s.dark { 0.14 } else { 0.10 }))
+                    hover_bg: .Some(tint.with_alpha(if s.dark { 0.22 } else { 0.18 }))
+                    pressed_bg: .Some(tint.with_alpha(if s.dark { 0.30 } else { 0.25 }))
+                })
+                v.row("accessibility", ui.Box { w: .Hug, h: .Hug, align: .Center, gap: 4.0, style: access }) { mut v =>
+                    v.on_click(.Accessibility)
+                    v.describe_label("Enable Auto-Paste in Accessibility Settings")
+                    v.system_symbol("icon", "lock.fill", 13.0, 11.0, 1, .Color { color: tint })
+                    let label = ink(mut v, tint, 12.0, ui.FACE_MEDIUM)
+                    v.text("label", "Enable Auto-Paste", label)
+                }
+            } else if !(s.phase is .Error) {
                 let key = if s.config.hotkey == "RightOption" && windows() { "Right Alt" } else if s.config.hotkey == "RightOption" { "Right Option" } else { s.config.hotkey.clone() }
                 let label = if s.held { "Release to finish" }
                     else if recording { "Click Stop to finish" }
@@ -147,7 +165,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     })
     v.col("voice", ui.Box { h: .Fill, gap: 12.0, style: bg }) { mut v =>
         v.row("brand", ui.Box { h: .Fixed(36.0), align: .Center }) { mut v =>
-            v.spacer("balance", .Fixed(28.0), .Fill)
+            v.spacer("balance", .Fixed(56.0), .Fill)
             v.row("identity", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 5.0 }) { mut v =>
                 if !s.bundle.is_empty() {
                     v.icon("logo", if windows() { local_path(s.bundle, "Voice.exe") } else { s.bundle.clone() }, ui.Size { w: 28.0, h: 28.0 }, ui.IconSpec { kind: .File, tint: .Native {} })
@@ -158,6 +176,11 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             let tint = tone(s.dark, 0x64646c, 0xb3b3ba)
             let info = v.style(ui.Style { corners: .Circle, hover_bg: .Some(tint.with_alpha(0.10)),
                 pressed_bg: .Some(tint.with_alpha(0.20)) })
+            v.row("settings", ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: info }) { mut v =>
+                if busy(s) || s.speaking { v.describe(ui.DISABLED, "") } else { v.on_click(.Settings) }
+                v.describe_label("Transcription settings")
+                v.system_symbol("gear", "gearshape", 18.0, 16.0, 1, .Color { color: tint })
+            }
             v.row("info", ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: info }) { mut v =>
                 v.on_click(.Info)
                 v.describe_label("About BixBD Voice")

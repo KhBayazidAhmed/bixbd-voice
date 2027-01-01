@@ -3,6 +3,7 @@ namespace voice
 @derive(std.Json)
 struct Config {
     language: str = "bn"
+    model: str = "offline"
     hotkey: str = "RightOption"
 }
 
@@ -33,5 +34,6 @@ fn configure(mut s: State) needs { std.sys.Fs } {
     let lang = settings.language == "auto" || settings.language == "bn" || settings.language == "en"
     let key = settings.hotkey == "RightOption" || shortcut(settings.hotkey).is_some()
     if !lang || !key { problem(mut s, "Invalid language or hotkey in config.json."); return }
+    if !valid_model(settings.model) { problem(mut s, "Invalid transcription model."); return }
     s.config = move settings
 }

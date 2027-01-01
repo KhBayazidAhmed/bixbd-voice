@@ -2,6 +2,8 @@ namespace voice
 
 extern service Paste {
     fn access() -> u32 = "voice_paste_access"
+    fn trusted() -> u32 = "voice_paste_trusted"
+    fn open_settings() = "voice_paste_open_settings"
     fn target() -> u32 = "voice_paste_target"
     fn send(pid: u32) -> u32 = "voice_paste_send"
 }

@@ -3,7 +3,7 @@ namespace voice
 @derive(Copy, Eq)
 enum Phase { Idle, Recording, Transcribing, Done, Error }
 
-enum Msg { Info, Toggle, Press, Release, Language(str), Copy, Speak, Edit(ui.EditorChange) }
+enum Msg { Info, Settings, Accessibility, Toggle, Press, Release, Language(str), Copy, Speak, Edit(ui.EditorChange) }
 
 struct Transcript {
     doc: ui.SharedDocument
@@ -22,9 +22,11 @@ struct State {
     speaking: bool = false
     speech_text: std.bytes.Bytes = std.bytes.Bytes.new()
     sent: u64 = 0
+    settings_open: bool = false
     starting: bool = false
     held: bool = false
     paste_target: u32 = 0
+    paste_ready: bool = true
     delivery: Delivery = .Copied
     error: str = ""
     config: Config
@@ -40,6 +42,7 @@ struct State {
 }
 
 fn problem(mut s: State, move reason: str) {
+    s.settings_open = false
     s.starting = false
     s.held = false
     s.paste_target = 0
@@ -48,7 +51,7 @@ fn problem(mut s: State, move reason: str) {
 }
 
 fn busy(s: State) -> bool {
-    s.starting || s.phase is .Recording || s.phase is .Transcribing
+    s.settings_open || s.starting || s.phase is .Recording || s.phase is .Transcribing
 }
 
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
@@ -67,6 +70,8 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 fn update(mut s: State, move msg: Msg, mut child: Option<std.sys.IoChild>)
     needs { std.sys.Fs, std.sys.Process, std.sys.Env, ui.WindowHost, Paste, MenuBar } {
     match move msg {
+        .Settings => if !busy(s) && !s.speaking { launch_worker(mut s, mut child, true) }
+        .Accessibility => Paste.open_settings()
         .Info => MenuBar.about()
         .Press => {
             if !busy(s) {
@@ -79,8 +84,8 @@ fn update(mut s: State, move msg: Msg, mut child: Option<std.sys.IoChild>)
             if !s.held { return }
             s.held = false
             if s.starting {
-                // EOF cancels the helper even if macOS is waiting for mic permission.
-                if move child.take() is .Some(job) { let _ = job.close_exit() ?? .Unknown }
+                // Abort immediately so cancelling during mic startup never blocks the UI loop.
+                if move child.take() is .Some(job) { job.abort() }
                 s.starting = false
                 s.paste_target = 0
                 s.response.clear()
@@ -90,7 +95,7 @@ fn update(mut s: State, move msg: Msg, mut child: Option<std.sys.IoChild>)
             }
         }
         .Toggle => {
-            if s.starting || s.phase is .Transcribing { return }
+            if s.settings_open || s.starting || s.phase is .Transcribing { return }
             s.paste_target = 0
             if s.phase is .Recording {
                 s.held = false

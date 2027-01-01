@@ -8,20 +8,38 @@ fn keep_worker(mut child: Option<std.sys.IoChild>, move job: std.sys.IoChild) ne
 
 fn start(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process } {
     stop_speech(mut s, mut child)
+    launch_worker(mut s, mut child, false)
+}
+
+fn valid_model(model: str) -> bool {
+    model == "offline" || model == "stt-rt-v6" || model == "stt-rt-v5"
+}
+
+fn launch_worker(mut s: State, mut child: Option<std.sys.IoChild>, settings: bool) needs { std.sys.Process } {
     let cmd = std.sys.command(s.worker_path)
     if windows() {
         std.sys.arg(mut cmd, "-I")
         std.sys.arg(mut cmd, "-B")
         std.sys.arg(mut cmd, local_path(s.bundle, "windows.py"))
     }
-    std.sys.arg(mut cmd, s.config.language)
+    if settings {
+        std.sys.arg(mut cmd, "--settings")
+        std.sys.arg(mut cmd, s.config.model)
+    } else {
+        std.sys.arg(mut cmd, s.config.language)
+        if s.config.model != "offline" {
+            std.sys.arg(mut cmd, "--soniox")
+            std.sys.arg(mut cmd, s.config.model)
+        }
+    }
     let job = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch {
         std.sys.IoError {} => { problem(mut s, "Cannot launch VoiceWorker."); return }
     }
     keep_worker(mut child, move job)
     s.response.clear()
     s.phase = .Idle
-    s.starting = true
+    s.settings_open = settings
+    s.starting = !settings
 }
 
 fn stop(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process } {
@@ -39,7 +57,7 @@ fn stop(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Proces
 }
 
 // Read only the available pipe data. The event loop stays responsive during inference.
-fn poll(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process, ui.WindowHost, Paste } {
+fn poll(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Process, ui.WindowHost, Paste, std.sys.Fs } {
     let .Some(job) = move child.take() else { return }
     let count = job.read_stdout_within(mut s.response, 0) catch {
         std.sys.IoError { kind, .. } => {
@@ -53,12 +71,27 @@ fn poll(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Proces
         }
     }
     if count == 0 {
+        let settings = s.settings_open
+        s.settings_open = false
         let result = job.close() catch {
             std.sys.IoError {} => { problem(mut s, "VoiceWorker failed."); return }
         }
         if result.status != std.sys.Exit.Code(0) {
             let reason = result.stderr.trim()
             problem(mut s, if reason.is_empty() { "VoiceWorker failed." } else { reason.clone() })
+            return
+        }
+        if settings {
+            let model = (s.response.to_str() ?? "").trim()
+            if model.is_empty() { return }
+            if !valid_model(model) { problem(mut s, "Invalid transcription model."); return }
+            let previous = std.mem.replace(mut s.config.model, model.clone())
+            save_config(s.config_path, s.config) catch {
+                std.sys.IoError {} => {
+                    s.config.model = move previous
+                    problem(mut s, "Cannot save settings.")
+                }
+            }
             return
         }
         if !(s.phase is .Transcribing) { problem(mut s, "Recording interrupted."); return }
@@ -76,6 +109,8 @@ fn poll(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Proces
         copy_text(mut s)
         if s.phase is .Done && target != 0 {
             s.delivery = delivery_result(Paste.send(target))
+            if s.delivery is .Permission { s.paste_ready = false }
+            else if s.delivery is .Sent { s.paste_ready = true }
         }
         return
     }

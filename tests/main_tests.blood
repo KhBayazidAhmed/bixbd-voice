@@ -250,3 +250,29 @@ test "resolve packaged worker paths with spaces independently of the working dir
         assert local_path(folder, "VoiceWorker") == "/Volumes/BixBD Voice/Voice.app/Contents/MacOS/VoiceWorker"
     }
 }
+
+test "existing settings stay offline" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("config.json", "{\"language\":\"en\",\"hotkey\":\"RightOption\"}")?
+        let c = load_config("config.json")?
+        assert c.model == "offline"
+        assert c.language == "en"
+        c.model = "stt-rt-v6"
+        save_config("config.json", c)?
+        assert load_config("config.json")?.model == "stt-rt-v6"
+    }
+}
+
+test "missing accessibility shows a clickable enable auto-paste action on macOS" {
+    if windows() { return }
+    provide { ui.WindowHost } {
+        let assert .Some(output) = transcript("বাংলা", 1)
+        let s = State { config: Config {}, config_path: "", host: 0, paste_ready: false, output: move output }
+        let scene = ui.Scene.new<Msg>(408.0, 336.0)
+        let shell = ui.Window.headless(.Light)
+        let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+        scene.input_with(mut s, .Down { x: 64.0, y: 310.0 }, draw, on)
+        scene.input_with(mut s, .Up { x: 64.0, y: 310.0 }, draw, on)
+        assert s.pending.len() == 1 && s.pending[0] is .Accessibility
+    }
+}

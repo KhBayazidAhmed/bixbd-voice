@@ -41,8 +41,14 @@ pub fn main() -> u8 {
         } else if shortcut(s.config.hotkey) is .Some(mods) {
             s.global = window.register_hotkey(1, if windows() { 32 } else { 49 }, mods)
         }
-        if Paste.access() == 0 && has_menu { MenuBar.feedback(2) }
+        let trusted = Paste.access() != 0
+        s.paste_ready = trusted
+        if has_menu {
+            MenuBar.set_access(if trusted { 1 } else { 0 })
+            if !trusted { MenuBar.feedback(2) }
+        }
         let was_down = right_option && MenuBar.key_down(1) != 0
+        let access_timer = std.time.Timer.start()
         let child: Option<std.sys.IoChild> = .None
         let scene = ui.Scene.new<Msg>(408.0, 336.0)
         let events = std.buf.filled<ui.engine.HostEvent>(32, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
@@ -52,14 +58,30 @@ pub fn main() -> u8 {
             if !(kind is .Idle) || window.has_pending_submit() || window.needs_active_disarm(active) {
                 let _ = window.present(mut scene, kind, active)
             }
-            let wait: u64 = if s.starting || s.phase is .Transcribing { 15 } else if s.held || right_option { 25 } else { 120 }
+            let wait: u64 = if s.starting || s.phase is .Transcribing { 15 }
+                else if s.held { 25 }
+                else if right_option && (windows() || !s.paste_ready) { 30 }
+                else if right_option { 250 }
+                else { 250 }
             let into = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 32)
             let count = window.poll_window(wait, mut into, mut scene, ui.OutlineText {})
             if !handle_events(mut window, mut scene, mut s, into[0..count], has_menu) { break }
             let before = s.phase
+            let had_settings = s.settings_open
             let was_starting = s.starting
             let was_speaking = s.speaking
+            let was_paste_ready = s.paste_ready
             let copy_requested = false
+            if !windows() && access_timer.elapsed_ms() >= 500 {
+                access_timer = std.time.Timer.start()
+                let trusted = Paste.trusted() != 0
+                if trusted != s.paste_ready {
+                    s.paste_ready = trusted
+                    if trusted && s.phase is .Done && s.delivery is .Permission {
+                        s.delivery = .Copied
+                    }
+                }
+            }
             if right_option {
                 let down = MenuBar.key_down(1) != 0
                 if down != was_down { s.pending.push(if down { .Press } else { .Release }) }
@@ -79,15 +101,24 @@ pub fn main() -> u8 {
             }
             if s.speaking { poll_speech(mut s, mut child) }
             else if busy(s) { poll(mut s, mut child) }
-            if was_speaking != s.speaking { scene.invalidate() }
+            if had_settings != s.settings_open || was_speaking != s.speaking || was_paste_ready != s.paste_ready {
+                if has_menu && was_paste_ready != s.paste_ready {
+                    MenuBar.set_access(if s.paste_ready { 1 } else { 0 })
+                }
+                scene.invalidate()
+            }
             if before != s.phase || was_starting != s.starting || (copy_requested && s.phase is .Done) {
                 if has_menu { show_status(s) }
-                if s.phase is .Error { window.set_visible(true) }
+                if s.phase is .Error && s.error != "No speech detected." && s.error != "Recording was empty." {
+                    window.set_visible(true)
+                }
                 scene.invalidate()
             }
         }
         stop_speech(mut s, mut child)
-        if move child is .Some(job) { let _ = job.close_exit() ?? .Unknown }
+        if move child is .Some(job) {
+            if s.settings_open { job.abort() } else { let _ = job.close_exit() ?? .Unknown }
+        }
         0
     }
 }
