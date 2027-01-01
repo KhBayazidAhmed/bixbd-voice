@@ -12,6 +12,8 @@ Offline Bangla and English dictation for Apple Silicon Macs running macOS 15 or 
 2. Click in a text field and hold **right Option (⌥)**. Speak when the red dot and microphone bars appear above the Dock. One line of live text appears just above the meter. The newest words stay visible as earlier ones scroll out. The draft may change as you speak.
 3. Release the key and keep the text field focused. Voice hides the preview, transcribes the full recording, copies only the final text and requests Paste once. It never presses Return.
 
+Choose a physical microphone in **System Settings → Sound → Input**. Voice keeps that device for the entire recording and stops if it disconnects. It rejects virtual and aggregate devices and uses only channel 1 on multichannel inputs. Voice leaves speaker playback and volume alone. Sound in the room can still reach the mic. If an audio interface mixes playback into channel 1, disable that mix on the interface.
+
 Click the cyan X near Control Center to show or hide Voice. **Record** and **Stop** inside the window copy the result to the clipboard. **Copy** copies the entire transcript again. Closing the window leaves dictation running. Right-click the menu icon to quit.
 
 The icon changes in place. Hover for details.
@@ -68,7 +70,7 @@ The worker records temporary 16 kHz mono PCM WAV, passes float samples to the [p
 ./scripts/check.sh
 ```
 
-Run in a logged-in Mac session. The checks build the app, run the Blood suite, briefly display a test menu icon, transcribe two public recordings and test live updates from a growing WAV. They leave the microphone and clipboard alone.
+Run in a logged-in Mac session. The checks build the app, run the Blood suite, briefly display a test menu icon, check microphone selection and channel isolation, transcribe two public recordings and test live updates from a growing WAV. They leave the microphone and clipboard alone.
 
 To test an installed copy or time a single WAV file, run either command.
 

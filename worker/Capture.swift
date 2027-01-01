@@ -7,22 +7,6 @@ private enum CaptureEvent {
     case deviceFailure
 }
 
-private final class RecorderDelegate: NSObject, AVAudioRecorderDelegate {
-    let events: AsyncStream<CaptureEvent>.Continuation
-
-    init(_ events: AsyncStream<CaptureEvent>.Continuation) {
-        self.events = events
-    }
-
-    func audioRecorderEncodeErrorDidOccur(_ recorder: AVAudioRecorder, error: Error?) {
-        events.yield(.deviceFailure)
-    }
-
-    func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
-        events.yield(.deviceFailure)
-    }
-}
-
 private func requestPermission(_ events: AsyncStream<CaptureEvent>.Continuation) {
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
     case .authorized:
@@ -38,19 +22,27 @@ private func requestPermission(_ events: AsyncStream<CaptureEvent>.Continuation)
 @MainActor
 func captureAndRecognize(language: String) async throws -> String? {
     let (stream, events) = AsyncStream<CaptureEvent>.makeStream()
-    let delegate = RecorderDelegate(events)
+    let session = AVCaptureSession()
+    let output = AVCaptureAudioDataOutput()
+    var writer: MicrophoneWriter?
+    var observers: [NSObjectProtocol] = []
+    func stop() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.removeAll()
+        output.setSampleBufferDelegate(nil, queue: nil)
+        if session.isRunning { session.stopRunning() }
+    }
     let url = FileManager.default.temporaryDirectory
         .appendingPathComponent("Voice-\(UUID().uuidString).wav")
-    var recorder: AVAudioRecorder?
     var hud: RecordingHUD?
     var preview: Task<Void, Never>?
     defer {
         preview?.cancel()
         hud?.hide()
-        recorder?.stop()
+        stop()
+        writer?.close()
         try? FileManager.default.removeItem(at: url)
         events.finish()
-        withExtendedLifetime(delegate) {}
     }
 
     DispatchQueue.global().async { events.yield(.command(readLine())) }
@@ -61,32 +53,30 @@ func captureAndRecognize(language: String) async throws -> String? {
             guard granted else {
                 throw Problem("Allow microphone access in System Settings → Privacy & Security → Microphone.")
             }
-            guard AVCaptureDevice.default(for: .audio) != nil else {
-                throw Problem("No microphone available. Connect one and try again.")
-            }
-            let settings: [String: Any] = [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: 16_000,
-                AVNumberOfChannelsKey: 1,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMIsBigEndianKey: false,
-            ]
-            do {
-                recorder = try AVAudioRecorder(url: url, settings: settings)
-            } catch {
+            // Bind exactly one checked device for the entire press. Never follow
+            // a new default input or reconnect to another source on disconnect.
+            let device = try Microphone.selected()
+            guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else {
                 throw Problem("Could not open the microphone. Check your input device.")
             }
-            recorder?.delegate = delegate
-            recorder?.isMeteringEnabled = true
-            guard let active = recorder, active.record() else {
+            session.addInput(input)
+            guard session.canAddOutput(output) else { throw Problem("Cannot read microphone audio.") }
+            session.addOutput(output)
+            writer = try MicrophoneWriter(url: url) { events.yield(.deviceFailure) }
+            output.setSampleBufferDelegate(writer, queue: .main)
+            let center = NotificationCenter.default
+            observers = [
+                center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification,
+                                   object: device, queue: nil) { _ in events.yield(.deviceFailure) },
+                center.addObserver(forName: AVCaptureSession.runtimeErrorNotification,
+                                   object: session, queue: nil) { _ in events.yield(.deviceFailure) },
+            ]
+            await Task.detached { session.startRunning() }.value
+            guard session.isRunning, device.isConnected, let channel = output.connection(with: .audio)?.audioChannels.first else {
                 throw Problem("Could not start the microphone. Check your input device.")
             }
             hud = RecordingHUD()
-            hud?.show {
-                active.updateMeters()
-                return active.averagePower(forChannel: 0)
-            }
+            hud?.show { channel.averagePowerLevel }
             try FileHandle.standardOutput.write(contentsOf: Data("READY\n".utf8))
             preview = Task.detached(priority: .userInitiated) { [weak hud] in
                 // A failed preview must never interrupt recording.
@@ -100,11 +90,11 @@ func captureAndRecognize(language: String) async throws -> String? {
             preview?.cancel()
             hud?.hide()
             hud = nil
-            guard let active = recorder, active.isRecording else {
+            guard session.isRunning, let writer else {
                 throw Problem("Microphone is not recording.")
             }
-            active.stop()
-            recorder = nil
+            stop()
+            try writer.finish()
             await preview?.value
             return try recognize(url, language: language)
         case .command:
