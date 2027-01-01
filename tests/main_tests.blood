@@ -238,3 +238,15 @@ test "speech completion leaves text untouched and never runs paste delivery" {
         assert s.output.doc.text() == "নমুনা" && s.speech_text.is_empty()
     }
 }
+
+test "resolve packaged worker paths with spaces independently of the working directory" {
+    if windows() {
+        let folder = app_folder("C:\\Apps\\BixBD Voice\\Voice.exe")
+        assert folder == "C:\\Apps\\BixBD Voice"
+        assert local_path(folder, "python/python.exe") == "C:\\Apps\\BixBD Voice\\python\\python.exe"
+        assert local_path(folder, "windows.py") == "C:\\Apps\\BixBD Voice\\windows.py"
+    } else {
+        let folder = app_folder("/Volumes/BixBD Voice/Voice.app/Contents/MacOS/Voice")
+        assert local_path(folder, "VoiceWorker") == "/Volumes/BixBD Voice/Voice.app/Contents/MacOS/VoiceWorker"
+    }
+}

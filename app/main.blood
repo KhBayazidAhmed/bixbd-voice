@@ -2,9 +2,19 @@ namespace voice
 
 fn windows() -> bool { std.os.target() is .Windows }
 
+// Blood's unqualified path helpers only split on POSIX separators.
+fn app_folder(executable: str) -> str {
+    std.path.parent_in(std.path.host_flavor(), executable) ?? ""
+}
+
+fn local_path(base: str, child: str) -> str {
+    let flavor = std.path.host_flavor()
+    std.path.join_in(flavor, base, std.path.normalize_in(flavor, child))
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host, ui.WindowHost, MenuBar, Paste } {
-        let path = std.path.join(std.sys.Env.var(if windows() { "USERPROFILE" } else { "HOME" }) ?? ".", ".tinyasr-app/config.json")
+        let path = local_path(std.sys.Env.var(if windows() { "USERPROFILE" } else { "HOME" }) ?? ".", ".tinyasr-app/config.json")
         let output = transcript("", 0) ?? return 2
         let dark = MenuBar.dark() != 0
         let window = ui.Window.open(408.0, 336.0, "Voice", if dark { .Dark } else { .Light }, .Standard {})
@@ -16,13 +26,13 @@ pub fn main() -> u8 {
         let _ = window.set_min_size(364.0, 300.0)
         let _ = window.set_traffic_light_inset(.Some(ui.TrafficLightInset { start: 16.0, top: 18.0 }))
         let executable = std.sys.Process.self_path() ?? ""
-        let folder = std.path.parent(executable) ?? ""
-        let contents = std.path.parent(folder) ?? ""
-        let bundle = if windows() { folder.clone() } else { std.path.parent(contents) ?? "" }
+        let folder = app_folder(executable)
+        let contents = app_folder(folder)
+        let bundle = if windows() { folder.clone() } else { app_folder(contents) }
         let s = State {
             config: Config {}, config_path: path, host: window.host_handle()
             output: move output, dark, bundle: move bundle
-            worker_path: std.path.join(folder, if windows() { "python/python.exe" } else { "VoiceWorker" })
+            worker_path: local_path(folder, if windows() { "python/python.exe" } else { "VoiceWorker" })
         }
         configure(mut s)
         let right_option = s.config.hotkey == "RightOption"

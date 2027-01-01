@@ -150,7 +150,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.spacer("balance", .Fixed(28.0), .Fill)
             v.row("identity", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 5.0 }) { mut v =>
                 if !s.bundle.is_empty() {
-                    v.icon("logo", if windows() { std.path.join(s.bundle, "Voice.exe") } else { s.bundle.clone() }, ui.Size { w: 28.0, h: 28.0 }, ui.IconSpec { kind: .File, tint: .Native {} })
+                    v.icon("logo", if windows() { local_path(s.bundle, "Voice.exe") } else { s.bundle.clone() }, ui.Size { w: 28.0, h: 28.0 }, ui.IconSpec { kind: .File, tint: .Native {} })
                 }
                 let title = ink(mut v, tone(s.dark, 0x202023, 0xf6f6fa), 15.0, ui.FACE_SEMIBOLD)
                 v.text("title", "BixBD Voice", title)

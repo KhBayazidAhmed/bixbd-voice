@@ -23,20 +23,20 @@ fn speak(mut s: State, mut child: Option<std.sys.IoChild>) needs { std.sys.Proce
     let text = s.output.doc.text().trim()
     if text.is_empty() { return }
     let bengali = has_bangla(text)
-    let resources = if windows() { s.bundle.clone() } else { std.path.join(s.bundle, "Contents/Resources") }
-    let python = std.path.join(resources, if windows() { "python/python.exe" } else { "python/bin/python3" })
+    let resources = if windows() { s.bundle.clone() } else { local_path(s.bundle, "Contents/Resources") }
+    let python = local_path(resources, if windows() { "python/python.exe" } else { "python/bin/python3" })
     let bundled = std.sys.Fs.exists(python) catch { std.sys.IoError {} => false }
     let program = if bengali {
         if bundled || windows() { python.clone() }
-        else { std.path.join(std.sys.Env.var("HOME") ?? ".", ".tinyasr-app/speech/bin/python") }
+        else { local_path(std.sys.Env.var("HOME") ?? ".", ".tinyasr-app/speech/bin/python") }
     } else if windows() {
-        std.path.join(std.sys.Env.var("SystemRoot") ?? "C:/Windows", "System32/WindowsPowerShell/v1.0/powershell.exe")
+        local_path(std.sys.Env.var("SystemRoot") ?? "C:/Windows", "System32/WindowsPowerShell/v1.0/powershell.exe")
     } else { "/usr/bin/say" }
     let cmd = std.sys.command(program)
     if bengali {
         std.sys.arg(mut cmd, "-I")
         std.sys.arg(mut cmd, "-B")
-        std.sys.arg(mut cmd, std.path.join(resources, "speak.py"))
+        std.sys.arg(mut cmd, local_path(resources, "speak.py"))
     } else if windows() {
         std.sys.arg(mut cmd, "-NoProfile")
         std.sys.arg(mut cmd, "-NonInteractive")
