@@ -86,8 +86,13 @@ enum Soniox {
         _ = SecItemDelete(legacyItem as CFDictionary)
     }
 
+    struct SettingsReply: Encodable {
+        let model: String
+        let pause_media: Bool
+    }
+
     @MainActor
-    static func settings(current: String) throws -> String? {
+    static func settings(current: String, pauseMedia: Bool = false) throws -> String? {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let menu = NSMenu()
@@ -103,19 +108,28 @@ enum Soniox {
         dialog.informativeText = "Offline keeps audio on this Mac. Soniox streams audio live while you speak. Internet and API credits are required."
         dialog.addButton(withTitle: "Save")
         dialog.addButton(withTitle: "Cancel")
-        let panel = NSView(frame: NSRect(x: 0, y: 0, width: 330, height: 154))
+        let panel = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 204))
         func label(_ title: String, _ y: CGFloat) {
             let field = NSTextField(labelWithString: title)
-            field.frame = NSRect(x: 0, y: y, width: 330, height: 18)
+            field.frame = NSRect(x: 0, y: y, width: 340, height: 18)
             panel.addSubview(field)
         }
-        label("Dictation model", 136)
-        let model = NSPopUpButton(frame: NSRect(x: -2, y: 103, width: 334, height: 28))
+        label("Dictation model", 186)
+        let model = NSPopUpButton(frame: NSRect(x: -2, y: 153, width: 344, height: 28))
         model.addItems(withTitles: ["Offline · TinyASR", "Soniox · stt-rt-v6", "Soniox · stt-rt-v5 (deprecated)"])
         model.selectItem(at: models.firstIndex(of: current) ?? 0)
         panel.addSubview(model)
+        let pauseToggle = NSButton(checkboxWithTitle: "Pause media while dictating", target: nil, action: nil)
+        pauseToggle.frame = NSRect(x: 0, y: 122, width: 340, height: 22)
+        pauseToggle.state = pauseMedia ? .on : .off
+        panel.addSubview(pauseToggle)
+        let pauseHint = NSTextField(labelWithString: "Pauses playing audio or video and resumes when done.")
+        pauseHint.frame = NSRect(x: 18, y: 103, width: 322, height: 16)
+        pauseHint.font = .systemFont(ofSize: 11)
+        pauseHint.textColor = .secondaryLabelColor
+        panel.addSubview(pauseHint)
         label("Soniox API key · stored privately on this Mac", 76)
-        let field = NSSecureTextField(frame: NSRect(x: 0, y: 44, width: 330, height: 26))
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 44, width: 340, height: 26))
         field.placeholderString = "Paste a key or leave blank to keep existing"
         panel.addSubview(field)
         let remove = NSButton(checkboxWithTitle: "Delete saved key", target: nil, action: nil)
@@ -142,7 +156,8 @@ enum Soniox {
                 dialog.messageText = "Enter a Soniox API key."
                 continue
             }
-            return selected
+            let encoded = try JSONEncoder().encode(SettingsReply(model: selected, pause_media: pauseToggle.state == .on))
+            return String(decoding: encoded, as: UTF8.self)
         }
         return nil
     }

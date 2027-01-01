@@ -21,7 +21,7 @@ private func requestPermission(_ events: AsyncStream<CaptureEvent>.Continuation)
 
 /// Returns nil when the parent closes stdin or cancels the recording.
 @MainActor
-func captureAndRecognize(language: String, model: String?) async throws -> String? {
+func captureAndRecognize(language: String, model: String?, pauseMedia: Bool = false) async throws -> String? {
     let key = try model == nil ? "" : Soniox.key()
     if model != nil && key.isEmpty { throw Problem("Add a Soniox key in Settings.") }
     let (stream, events) = AsyncStream<CaptureEvent>.makeStream()
@@ -42,6 +42,7 @@ func captureAndRecognize(language: String, model: String?) async throws -> Strin
     var hud: RecordingHUD?
     var preview: Task<Void, Never>?
     var soniox: Soniox.Stream?
+    let media: MediaPause? = pauseMedia ? MediaPause() : nil
     defer {
         soniox?.cancel()
         preview?.cancel()
@@ -49,6 +50,7 @@ func captureAndRecognize(language: String, model: String?) async throws -> Strin
         stop()
         writer?.close()
         if let url { try? FileManager.default.removeItem(at: url) }
+        media?.resume()
         events.finish()
     }
 
@@ -60,6 +62,9 @@ func captureAndRecognize(language: String, model: String?) async throws -> Strin
             guard granted else {
                 throw Problem("Allow microphone access in System Settings → Privacy & Security → Microphone.")
             }
+            // Pause any active audio/video playback before opening the mic so
+            // speaker audio stops cleanly before recording starts.
+            media?.pauseIfPlaying()
             // Bind exactly one checked device for the entire press. Never follow
             // a new default input or reconnect to another source on disconnect.
             let device = try Microphone.selected()

@@ -97,7 +97,12 @@ final class MicrophoneWriter: NSObject, AVCaptureAudioDataOutputSampleBufferDele
         guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sample, at: 0, frameCount: Int32(frames),
                                                           into: buffer.mutableAudioBufferList) == noErr
         else { throw Problem("Cannot read microphone audio.") }
+        try append(buffer)
+    }
 
+    func append(_ buffer: AVAudioPCMBuffer) throws {
+        guard !closed, buffer.frameLength > 0 else { return }
+        let format = buffer.format
         let target = targetFormat
         if format == target {
             try write(buffer)
@@ -109,7 +114,7 @@ final class MicrophoneWriter: NSObject, AVCaptureAudioDataOutputSampleBufferDele
             converter = AVAudioConverter(from: format, to: target)
             converter?.channelMap = [0]
         }
-        let capacity = AVAudioFrameCount(ceil(Double(frames) * target.sampleRate / format.sampleRate)) + 1
+        let capacity = AVAudioFrameCount(ceil(Double(buffer.frameLength) * target.sampleRate / format.sampleRate)) + 1
         guard let converter else { throw Problem("Cannot convert microphone audio.") }
         _ = try convert(buffer, using: converter, capacity: capacity)
     }
