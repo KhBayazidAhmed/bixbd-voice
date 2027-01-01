@@ -38,7 +38,7 @@ void voice_status_feedback(uint32_t code) {
 void voice_status_about(void) {
     MessageBoxW(IsWindowVisible(window) ? window : tray,
                 L"BixBD Voice\n\ninfo.bixbd@gmail.com\nhttps://www.bixbd.com/\n"
-                L"https://github.com/KhBayazidAhmed/bixbd-voice",
+                L"https://github.com/bixbd/bixbd-voice",
                 L"About BixBD Voice", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
 }
 

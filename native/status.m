@@ -13,7 +13,7 @@ static NSAttributedString *voiceCredits(void) {
     NSDictionary *links = @{
         @"info.bixbd@gmail.com": @"mailto:info.bixbd@gmail.com",
         @"bixbd.com": @"https://www.bixbd.com/",
-        @"GitHub": @"https://github.com/KhBayazidAhmed/bixbd-voice"
+        @"GitHub": @"https://github.com/bixbd/bixbd-voice"
     };
     for (NSString *label in links) {
         [credits addAttribute:NSLinkAttributeName value:[NSURL URLWithString:links[label]]

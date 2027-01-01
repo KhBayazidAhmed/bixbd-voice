@@ -1,6 +1,6 @@
 # Third-party software and models
 
-BixBD Voice releases include a companion download named **Third-party-sources.zip**. It contains the Piper and eSpeak NG sources, Eigen sources with the ONNX Runtime patches, and a manifest of upstream URLs and SHA-256 digests. The release downloads are available alongside the BixBD Voice source code. [BixBD Voice releases](https://github.com/KhBayazidAhmed/bixbd-voice/releases)
+BixBD Voice releases include a companion download named **Third-party-sources.zip**. It contains the Piper and eSpeak NG sources, Eigen sources with the ONNX Runtime patches, and a manifest of upstream URLs and SHA-256 digests. The release downloads are available alongside the BixBD Voice source code. [BixBD Voice releases](https://github.com/bixbd/bixbd-voice/releases)
 
 ## Speech synthesis and audio
 

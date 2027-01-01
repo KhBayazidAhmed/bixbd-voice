@@ -8,10 +8,10 @@ Hold **right Option (⌥)** on Mac or **right Alt** on Windows to dictate in Ban
 
 | Platform | Package | Installation |
 | --- | --- | --- |
-| Apple Silicon · macOS 15+ | [Download DMG](https://github.com/KhBayazidAhmed/bixbd-voice/releases/download/v0.1.0/BixBD-Voice-v0.1.0-macOS-arm64.dmg) | Quit Voice. Drag Voice.app into Applications and open it there. |
-| Windows 11 · x64 | [Download ZIP](https://github.com/KhBayazidAhmed/bixbd-voice/releases/download/v0.1.0/BixBD-Voice-v0.1.0-Windows-x64.zip) | Extract the entire folder and open Voice.exe. Keep its adjacent files together. |
+| Apple Silicon · macOS 15+ | [Download DMG](https://github.com/bixbd/bixbd-voice/releases/download/v0.1.0/BixBD-Voice-v0.1.0-macOS-arm64.dmg) | Quit Voice. Drag Voice.app into Applications and open it there. |
+| Windows 11 · x64 | [Download ZIP](https://github.com/bixbd/bixbd-voice/releases/download/v0.1.0/BixBD-Voice-v0.1.0-Windows-x64.zip) | Extract the entire folder and open Voice.exe. Keep its adjacent files together. |
 
-Both packages include the offline models and Python runtime. English playback uses an installed system voice. The Mac build is ad hoc signed and lacks Apple notarization. The Windows build is unsigned. Your OS may warn or block launch. [Release notes and SHA-256 checksums](https://github.com/KhBayazidAhmed/bixbd-voice/releases/tag/v0.1.0)
+Both packages include the offline models and Python runtime. English playback uses an installed system voice. The Mac build is ad hoc signed and lacks Apple notarization. The Windows build is unsigned. Your OS may warn or block launch. [Release notes and SHA-256 checksums](https://github.com/bixbd/bixbd-voice/releases/tag/v0.1.0)
 
 [Build from source](#build-from-source) · [Dictation](#dictation) · [Text-to-speech](#text-to-speech) · [MIT license](LICENSE)
 
@@ -31,7 +31,7 @@ Use x64 Developer PowerShell 7.4+ with Visual Studio C++ tools, Clang, Rust, Git
 You need an Apple Silicon Mac with macOS 15 or later, Xcode Command Line Tools with Apple Clang 17+, Rust with Cargo supporting edition 2024, [uv](https://docs.astral.sh/uv/) and [Blood 0.0.30](https://github.com/anomalyco/blood/tree/v0.0.30). The first build downloads the runtime, models and Python dependencies.
 
 ```sh
-git clone https://github.com/KhBayazidAhmed/bixbd-voice.git
+git clone https://github.com/bixbd/bixbd-voice.git
 cd bixbd-voice
 ./build.sh
 ```
@@ -135,6 +135,6 @@ The recordings are from [Google Simple Voice Questions 2.0.0](https://huggingfac
 
 ## Contact
 
-[BIXBD](https://www.bixbd.com/) · [info.bixbd@gmail.com](mailto:info.bixbd@gmail.com) · [GitHub issues](https://github.com/KhBayazidAhmed/bixbd-voice/issues)
+[BIXBD](https://www.bixbd.com/) · [info.bixbd@gmail.com](mailto:info.bixbd@gmail.com) · [GitHub issues](https://github.com/bixbd/bixbd-voice/issues)
 
 For bug reports, include your OS version and steps to reproduce. Please omit private recordings and transcripts.
