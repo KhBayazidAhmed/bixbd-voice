@@ -122,7 +122,7 @@ test "paste status keeps a clipboard fallback when permission or focus changes" 
     s.delivery = .Sent
     assert status(s) == "Paste sent"
     s.delivery = .Failed
-    assert status(s).contains("⌘V")
+    assert status(s).contains(if windows() { "Ctrl+V" } else { "⌘V" })
     s.delivery = .Permission
     assert status(s).contains("Accessibility")
     s.delivery = .Changed
@@ -191,8 +191,12 @@ test "speech stops on demand or before recording and keeps the original text" {
         let child: Option<std.sys.IoChild> = .None
         defer { if move child is .Some(job) { job.abort() } }
         // A blocked reader exercises the same non-blocking path as a long paste.
-        let cmd = std.sys.command("/bin/sleep")
-        std.sys.arg(mut cmd, "5")
+        let cmd = std.sys.command(if windows() { "python.exe" } else { "/bin/sleep" })
+        if windows() {
+            std.sys.arg(mut cmd, "-I")
+            std.sys.arg(mut cmd, "-c")
+            std.sys.arg(mut cmd, "import time; time.sleep(5)")
+        } else { std.sys.arg(mut cmd, "5") }
         let job = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
         keep_worker(mut child, move job)
         s.speaking = true
@@ -218,8 +222,12 @@ test "speech completion leaves text untouched and never runs paste delivery" {
         let s = State { config: Config {}, config_path: "", host: 0, output: move output }
         let child: Option<std.sys.IoChild> = .None
         defer { if move child is .Some(job) { job.abort() } }
-        let cmd = std.sys.command("/usr/bin/wc")
-        std.sys.arg(mut cmd, "-c")
+        let cmd = std.sys.command(if windows() { "python.exe" } else { "/usr/bin/wc" })
+        if windows() {
+            std.sys.arg(mut cmd, "-I")
+            std.sys.arg(mut cmd, "-c")
+            std.sys.arg(mut cmd, "import sys; sys.stdin.buffer.read()")
+        } else { std.sys.arg(mut cmd, "-c") }
         let job = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
         keep_worker(mut child, move job)
         s.speaking = true

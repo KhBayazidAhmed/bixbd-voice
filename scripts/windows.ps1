@@ -7,6 +7,7 @@ New-Item -ItemType Directory -Force $root | Out-Null
 $app = "$root/BixBD Voice"
 if (Test-Path $app) { Remove-Item -Recurse -Force $app }
 New-Item -ItemType Directory $app | Out-Null
+rustup component add rust-docs
 blood --version
 blood check
 blood test
