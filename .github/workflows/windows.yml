@@ -21,8 +21,12 @@ jobs:
           tar -xf $zip -C $dir.FullName
           (Get-ChildItem $dir.FullName -Recurse -Filter blood.exe | Select-Object -First 1).Directory.FullName >> $env:GITHUB_PATH
           python -m pip install uv==0.11.7
-      - name: Build and test
-        run: ./scripts/windows.ps1
+      - name: Build Blood and TinyASR
+        run: ./scripts/windows.ps1 Build
+      - name: Package offline runtimes
+        run: ./scripts/windows.ps1 Bundle
+      - name: Test the application and create zip
+        run: ./scripts/windows.ps1 Test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Windows-x64

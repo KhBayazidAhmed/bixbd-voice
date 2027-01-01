@@ -66,14 +66,21 @@ with tarfile.open(pbs) as archive:
         if item.isfile() and re.fullmatch(r"[^/]+/LICENSE[^/]*", item.name):
             (licenses / ("Python-" + Path(item.name).name)).write_bytes(archive.extractfile(item).read())
 
-py = cache / "py"
-subprocess.run(["uv", "python", "install", "--no-bin", "--install-dir", py, "3.13.12"], check=True)
-source, = py.glob("cpython-3.13.12-*")
-if (source / "BUILD").read_text().strip() != "20260325":
-    raise ValueError("Use uv 0.11.7 to install the pinned Python distribution")
+# Extract the original relocatable distribution. An installed interpreter may
+# have local absolute paths written into libpython and sysconfig by its installer.
+target, digest = (
+    ("x86_64-pc-windows-msvc", "34bb9427d022c2810387e1376c6e184d3f3fdd0984b28519ac58295b0ba1adde")
+    if windows else
+    ("aarch64-apple-darwin", "053b5062a711c7a07f402d2e9a43c65566e9b750478a10dad9093dad1b814fe5")
+)
+dist = cache / (target + ".tar.gz")
+download("https://github.com/astral-sh/python-build-standalone/releases/download/20260325/"
+         f"cpython-3.13.12%2B20260325-{target}-install_only_stripped.tar.gz", dist, digest)
 interpreter = dest / "python"
-shutil.copytree(source, interpreter, symlinks=True, ignore=shutil.ignore_patterns(
-    "__pycache__", "pip", "pip-*", "pip3*", "idle3*", "pydoc3*", "*-config", "pkgconfig", "share"))
+with tarfile.open(dist) as archive:
+    members = (m for m in archive if m.name.startswith("python/") and
+               not re.search(r"/(pip([3.-]|/|$)|idle3|pydoc3|pkgconfig/|share/|__pycache__/)", m.name))
+    archive.extractall(dest, members=members, filter="data")
 site = interpreter / ("Lib" if windows else "lib/python3.13") / "site-packages"
 subprocess.run(["uv", "pip", "install", "--target", site, "--python-version", "3.13.12",
                 "--only-binary", ":all:", "--link-mode", "copy", "--no-deps",

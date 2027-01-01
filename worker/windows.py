@@ -203,7 +203,7 @@ class Overlay:
         self.label.pack()
         self.meter = tk.Canvas(window, width=160, height=4, bg="#35454d", highlightthickness=0)
         self.meter.pack(pady=(0, 8))
-        self.bar = self.meter.create_rectangle(0, 0, 1, 4, fill="#73d9bd", outline="")
+        self.bar = self.meter.create_rectangle(0, 0, 1, 4, fill="#ff5151", outline="")
         window.update_idletasks()
         window.geometry(f"+{max(0, window.winfo_screenwidth() // 2 - 100)}+{max(0, window.winfo_screenheight() - 148)}")
         hwnd = P(int(str(window.tk.call("wm", "frame", window._w)), 0))

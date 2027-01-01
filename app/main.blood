@@ -29,7 +29,7 @@ pub fn main() -> u8 {
         if right_option {
             s.global = true
         } else if shortcut(s.config.hotkey) is .Some(mods) {
-            s.global = window.register_hotkey(1, 49, mods)
+            s.global = window.register_hotkey(1, if windows() { 32 } else { 49 }, mods)
         }
         if Paste.access() == 0 && has_menu { MenuBar.feedback(2) }
         let was_down = right_option && MenuBar.key_down(1) != 0

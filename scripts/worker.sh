@@ -13,7 +13,7 @@ if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null || true)" != "$rev" ]; then
     git -C "$src" fetch --depth=1 --filter=blob:none origin "$rev"
     git -C "$src" checkout --detach "$rev"
 fi
-cargo build --manifest-path "$src/Cargo.toml" --release --features c-api --offline
+RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build" cargo build --manifest-path "$src/Cargo.toml" --release --features c-api --offline
 
 swiftc -O -I .build/runtime/include -import-objc-header worker/Bridge.h worker/*.swift \
     .build/runtime/target/release/libtinyasr.a -o .build/VoiceWorker

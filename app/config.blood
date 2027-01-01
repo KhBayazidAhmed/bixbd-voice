@@ -22,7 +22,7 @@ fn shortcut(name: str) -> Option<ui.Mods> {
     match name {
         "Ctrl+Option+Space" => .Some(ui.Mods { ctrl: true, opt: true })
         "Cmd+Shift+Space" => .Some(ui.Mods { cmd: true, shift: true })
-        "Ctrl+Shift+Space" => .Some(ui.Mods { ctrl: true, shift: true })
+        "Ctrl+Shift+Space" => .Some(ui.Mods { cmd: windows(), ctrl: !windows(), shift: true })
         _ => .None
     }
 }
