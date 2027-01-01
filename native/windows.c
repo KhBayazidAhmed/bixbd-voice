@@ -133,6 +133,10 @@ void voice_status_remove(void) {
     pending = 0;
 }
 
+void voice_status_set_access(uint32_t ready) {
+    (void)ready;
+}
+
 uint32_t voice_status_action(void) {
     if (feedback_until && GetTickCount64() >= feedback_until) voice_status_stage(0);
     uint32_t action = pending;
@@ -186,6 +190,13 @@ static uint32_t target_id;
 
 uint32_t voice_paste_access(void) {
     return 1;
+}
+
+uint32_t voice_paste_trusted(void) {
+    return 1;
+}
+
+void voice_paste_open_settings(void) {
 }
 
 uint32_t voice_paste_target(void) {

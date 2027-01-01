@@ -37,7 +37,11 @@ void voice_status_about(void) {
 @interface VoiceStatus : NSObject
 @property(strong) NSStatusItem *item;
 @property(weak) NSWindow *window;
+@property(strong) id globalFlagsMonitor;
+@property(strong) id localFlagsMonitor;
 @property BOOL clicked;
+@property BOOL needsAccess;
+@property BOOL openAccess;
 @property NSPoint clickLocation;
 @property NSUInteger revision;
 @end
@@ -47,10 +51,19 @@ void voice_status_about(void) {
     voice_status_about();
 }
 
+- (void)openAccessibility:(id)sender {
+    self.openAccess = YES;
+}
+
 - (void)toggle:(NSStatusBarButton *)button {
     NSEvent *event = NSApp.currentEvent;
     if (event.type == NSEventTypeRightMouseUp || (event.modifierFlags & NSEventModifierFlagControl)) {
         NSMenu *menu = [[NSMenu alloc] init];
+        if (self.needsAccess) {
+            NSMenuItem *access = [menu addItemWithTitle:@"Enable Auto-Paste…" action:@selector(openAccessibility:) keyEquivalent:@""];
+            access.target = self;
+            [menu addItem:NSMenuItem.separatorItem];
+        }
         NSMenuItem *about = [menu addItemWithTitle:@"About BixBD Voice" action:@selector(about:) keyEquivalent:@""];
         about.target = self;
         [menu addItem:NSMenuItem.separatorItem];
@@ -170,13 +183,42 @@ uint32_t voice_status_install(void) {
         // Return to Blood on press, without waiting for AppKit to track mouse-up.
         [button sendActionOn:NSEventMaskLeftMouseDown | NSEventMaskRightMouseUp];
         status.window.animationBehavior = NSWindowAnimationBehaviorNone;
+        // Wake Blood's event loop immediately on Right Option transitions so idle
+        // polling can stay infrequent without adding hotkey latency.
+        void (^wake)(NSEvent *) = ^(NSEvent *event) {
+            if (event.keyCode == kVK_RightOption || (event.modifierFlags & NSEventModifierFlagOption)) {
+                NSEvent *ping = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                                                   location:NSZeroPoint
+                                              modifierFlags:0
+                                                  timestamp:0
+                                               windowNumber:0
+                                                    context:nil
+                                                    subtype:0
+                                                      data1:0
+                                                      data2:0];
+                if (ping) [NSApp postEvent:ping atStart:NO];
+            }
+        };
+        status.globalFlagsMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged handler:wake];
+        status.localFlagsMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged handler:^NSEvent *(NSEvent *event) {
+            wake(event);
+            return event;
+        }];
         voice_status_stage(0);
         return 1;
     }
 }
 
-// 0 = no action, 1 = reveal below the menu icon, 2 = hide.
+void voice_status_set_access(uint32_t ready) {
+    if (status) status.needsAccess = !ready;
+}
+
+// 0 = no action, 1 = reveal below the menu icon, 2 = hide, 4 = open Accessibility settings.
 uint32_t voice_status_action(void) {
+    if (status.openAccess) {
+        status.openAccess = NO;
+        return 4;
+    }
     if (!status.clicked) return 0;
     status.clicked = NO;
     @autoreleasepool {
@@ -220,6 +262,8 @@ void voice_status_yield_focus(void) {
 }
 
 void voice_status_remove(void) {
+    if (status.globalFlagsMonitor) [NSEvent removeMonitor:status.globalFlagsMonitor];
+    if (status.localFlagsMonitor) [NSEvent removeMonitor:status.localFlagsMonitor];
     if (status.item) [NSStatusBar.systemStatusBar removeStatusItem:status.item];
     status = nil;
 }

@@ -50,6 +50,13 @@ int main(void) {
         status.clicked = YES;
         assert(voice_status_action() == 1);
         assert(voice_status_action() == 0);
+        voice_status_set_access(0);
+        assert(status.needsAccess);
+        [status openAccessibility:nil];
+        assert(voice_status_action() == 4);
+        assert(voice_status_action() == 0);
+        voice_status_set_access(1);
+        assert(!status.needsAccess);
         assert(window.alphaValue >= 0.8);
         if (voice_status_reduce_motion()) assert(window.alphaValue == 1);
         voice_status_reveal();
