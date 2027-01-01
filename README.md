@@ -9,8 +9,8 @@ Offline Bangla and English dictation for Apple Silicon Macs running macOS 15 or 
 ## Use Voice
 
 1. Open Voice and allow microphone access. Enable **Voice** in **System Settings → Privacy & Security → Accessibility** for automatic paste.
-2. Click in a text field and hold **right Option (⌥)**. Speak when the red dot and microphone bars appear above the Dock.
-3. Release the key and keep the text field focused. Voice copies the transcript, then requests Paste. It never presses Return.
+2. Click in a text field and hold **right Option (⌥)**. Speak when the red dot and microphone bars appear above the Dock. One line of live text appears just above the meter. The newest words stay visible as earlier ones scroll out. The draft may change as you speak.
+3. Release the key and keep the text field focused. Voice hides the preview, transcribes the full recording, copies only the final text and requests Paste once. It never presses Return.
 
 Click the cyan X near Control Center to show or hide Voice. **Record** and **Stop** inside the window copy the result to the clipboard. **Copy** copies the entire transcript again. Closing the window leaves dictation running. Right-click the menu icon to quit.
 
@@ -27,7 +27,7 @@ The icon changes in place. Hover for details.
 
 ### Settings
 
-Choose **বাংলা**, **English** or **Auto**. Auto identifies Bangla or English from the first 30 seconds. Language changes are saved immediately. To change the shortcut, quit Voice and edit `~/.tinyasr-app/config.json`.
+Choose **বাংলা**, **English** or **Auto**. Auto starts the preview after a short sample of speech, then checks the language again using up to 30 seconds for the final transcript. Language changes are saved immediately. To change the shortcut, quit Voice and edit `~/.tinyasr-app/config.json`.
 
 ```json
 {"language":"bn","hotkey":"RightOption"}
@@ -68,7 +68,7 @@ The worker records temporary 16 kHz mono PCM WAV, passes float samples to the [p
 ./scripts/check.sh
 ```
 
-Run in a logged-in Mac session. The checks build the app, run the Blood suite, briefly display a test menu icon and transcribe two public recordings. They leave the microphone and clipboard alone.
+Run in a logged-in Mac session. The checks build the app, run the Blood suite, briefly display a test menu icon, transcribe two public recordings and test live updates from a growing WAV. They leave the microphone and clipboard alone.
 
 To test an installed copy or time a single WAV file, run either command.
 

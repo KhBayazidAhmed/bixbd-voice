@@ -10,3 +10,7 @@ blood test
 clang -fobjc-arc -framework AppKit -framework CoreGraphics tests/menu.m -o .build/MenuCheck
 .build/MenuCheck
 ./tests/recognition.sh
+swiftc -O -I .build/runtime/include -import-objc-header worker/Bridge.h \
+    worker/Recognition.swift worker/LiveTranscript.swift tests/LiveTranscriptTest.swift \
+    .build/runtime/target/release/libtinyasr.a -o .build/LiveTest
+.build/LiveTest

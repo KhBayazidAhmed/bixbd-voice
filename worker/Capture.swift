@@ -43,7 +43,9 @@ func captureAndRecognize(language: String) async throws -> String? {
         .appendingPathComponent("Voice-\(UUID().uuidString).wav")
     var recorder: AVAudioRecorder?
     var hud: RecordingHUD?
+    var preview: Task<Void, Never>?
     defer {
+        preview?.cancel()
         hud?.hide()
         recorder?.stop()
         try? FileManager.default.removeItem(at: url)
@@ -86,9 +88,16 @@ func captureAndRecognize(language: String) async throws -> String? {
                 return active.averagePower(forChannel: 0)
             }
             try FileHandle.standardOutput.write(contentsOf: Data("READY\n".utf8))
+            preview = Task.detached(priority: .userInitiated) { [weak hud] in
+                // A failed preview must never interrupt recording.
+                try? await streamCaption(url, language: language) { [weak hud] text in
+                    hud?.showCaption(text)
+                }
+            }
         case .command(nil), .command("quit"):
             return nil
         case .command("stop"):
+            preview?.cancel()
             hud?.hide()
             hud = nil
             guard let active = recorder, active.isRecording else {
@@ -96,6 +105,7 @@ func captureAndRecognize(language: String) async throws -> String? {
             }
             active.stop()
             recorder = nil
+            await preview?.value
             return try recognize(url, language: language)
         case .command:
             throw Problem("Expected stop or quit.")

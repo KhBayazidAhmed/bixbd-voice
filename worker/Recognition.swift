@@ -11,7 +11,7 @@ private let models = FileManager.default.homeDirectoryForCurrentUser
 private let vad = models.appendingPathComponent("silero_vad.onnx")
 private let invalidModel = Problem("Model missing or damaged. Run scripts/models.sh.")
 
-private func detect(_ pcm: UnsafeBufferPointer<Float>) throws -> String {
+func detect(_ pcm: UnsafeBufferPointer<Float>) throws -> String {
     guard let data = try? Data(contentsOf: models.appendingPathComponent("tinylid.bin"), options: .mappedIfSafe),
           let weights = try? Data(contentsOf: vad, options: .mappedIfSafe),
           let lid = data.withUnsafeBytes({ tinylid_load($0.bindMemory(to: UInt8.self).baseAddress, $0.count) })
@@ -26,7 +26,16 @@ private func detect(_ pcm: UnsafeBufferPointer<Float>) throws -> String {
     return String(cString: code)
 }
 
-private struct Word: Decodable { let text: String }
+struct Word: Decodable { let text: String }
+
+func loadModel(_ code: String) throws -> OpaquePointer {
+    guard code == "bn" || code == "en" else { throw Problem("Select bn, en or auto.") }
+    let path = models.appendingPathComponent(code == "bn" ? "bn.tzf" : "en-ru-uk.tzf")
+    var error = [CChar](repeating: 0, count: 256)
+    guard let model = tinyasr_load_file(path.path, vad.path, &error, 256) else { throw invalidModel }
+    tinyasr_set_threads(model, 4)
+    return model
+}
 
 func recognize(_ url: URL, language: String) throws -> String {
     let audio = try AVAudioFile(forReading: url)
@@ -48,12 +57,9 @@ func recognize(_ url: URL, language: String) throws -> String {
     var pcm = try readChunk()
     guard !pcm.isEmpty else { throw Problem("Recording was empty.") }
     let code = try language == "auto" ? detect(pcm) : language
-    guard code == "bn" || code == "en" else { throw Problem("Select bn, en or auto.") }
-    let path = models.appendingPathComponent(code == "bn" ? "bn.tzf" : "en-ru-uk.tzf")
-    var error = [CChar](repeating: 0, count: 256)
-    guard let model = tinyasr_load_file(path.path, vad.path, &error, 256) else { throw invalidModel }
+    let model = try loadModel(code)
     defer { tinyasr_free(model) }
-    tinyasr_set_threads(model, 4)
+    var error = [CChar](repeating: 0, count: 256)
     var words: [String] = []
     let decoder = JSONDecoder()
 
