@@ -34,6 +34,13 @@ int main(void) {
         CGFloat width = status.item.button.frame.size.width;
         checkSlot(width, @"Ready");
         NSImage *brand = status.item.button.image;
+        voice_status_reveal();
+        pump(0.25);
+        assert(window.alphaValue == 1);
+        voice_status_stage(3);
+        checkSlot(width, @"Starting microphone");
+        voice_status_stage(0);
+        checkSlot(width, @"Ready");
         voice_status_stage(1);
         checkSlot(width, @"Listening");
         NSImage *record = status.item.button.image;

@@ -27,14 +27,13 @@ fn ink(mut v: ui.View<Msg>, color: ui.Color, size: f32, weight: u8) -> ui.StyleI
 
 fn language(mut v: ui.View<Msg>, s: State, code: str, label: str) {
     let active = s.config.language == code
-    let fill = if active { tone(s.dark, 0xffffff, 0x606065) } else { ui.Color.clear() }
+    let fill = ui.Color.clear()
     let style = v.style(ui.Style {
         radius: 6.0
         font: ui.Font.aligned(13.0, if active { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }, .Center)
         bg: .Some(fill)
         hover_bg: .Some(if active || busy(s) { fill } else { tone(s.dark, 0xeeeeef, 0x434346) })
-        shadow_alpha: if active { 0.12 } else { 0.0 }
-        shadow_blur: 2.0, shadow_dy: 1.0
+        pressed_bg: .Some(if busy(s) { fill } else { tone(s.dark, 0x000000, 0xffffff).with_alpha(0.07) })
         color: .Some(tone(s.dark, 0x242427, 0xf6f6f8))
     })
     v.button_box(code, label, .Fill, .Fill, style, .Language(code.clone()))
@@ -56,6 +55,7 @@ fn transcript_area(mut v: ui.View<Msg>, s: State) {
             let tint = if disabled { tone(s.dark, 0x99999f, 0x89898f) } else { tone(s.dark, 0x007897, 0x58d9f5) }
             let copy = v.style(ui.Style {
                 pad: ui.Insets.xy(6.0, 0.0), radius: 5.0
+                pressed_bg: .Some(if disabled { ui.Color.clear() } else { tint.with_alpha(0.2) })
                 hover_bg: .Some(if disabled { ui.Color.clear() } else { tint.with_alpha(0.1) })
             })
             v.row("copy", ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 4.0, style: copy }) { mut v =>
@@ -115,6 +115,7 @@ fn actions(mut v: ui.View<Msg>, s: State) {
         let fg = if waiting { muted } else { ui.Color.from_rgb(0xffffff, 1.0) }
         let style = v.style(ui.Style {
             radius: 10.0, bg: .Some(fill)
+            pressed_bg: .Some(if waiting { fill } else if recording { ui.Color.from_rgb(0x9e2029, 1.0) } else { ui.Color.from_rgb(0x005974, 1.0) })
             hover_bg: .Some(if waiting { fill } else if recording { ui.Color.from_rgb(0xb62932, 1.0) } else { ui.Color.from_rgb(0x006f8e, 1.0) })
         })
         v.row("record", ui.Box { w: .Fixed(134.0), h: .Fixed(42.0), align: .Center, justify: .Center, gap: 6.0, style }) { mut v =>
@@ -148,10 +149,26 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.text("title", "BixBD Voice", title)
         }
         let track = v.style(ui.Style { bg: .Some(tone(s.dark, 0xe6e6ea, 0x38383c)), pad: ui.Insets.all(3.0), radius: 8.0 })
-        v.row("language", ui.Box { h: .Fixed(32.0), gap: 2.0, style: track }) { mut v =>
-            language(mut v, s, "auto", "Auto")
-            language(mut v, s, "bn", "বাংলা")
-            language(mut v, s, "en", "English")
+        v.stack("language", ui.Box { h: .Fixed(32.0), style: track }) { mut v =>
+            // Only the highlight moves. Text and click targets stay in place.
+            v.row("rail", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>
+                v.decorative()
+                let plate = v.style(ui.Style {
+                    bg: .Some(tone(s.dark, 0xffffff, 0x606065)), radius: 6.0
+                    shadow_alpha: 0.12, shadow_blur: 2.0, shadow_dy: 1.0
+                    transition: .Curve(motion.Spring { duration: 0.18, bounce: 0.0 })
+                })
+                if s.config.language != "auto" { v.spacer("left", .Fill, .Fill) }
+                if s.config.language == "en" { v.spacer("middle-left", .Fill, .Fill) }
+                v.rect("selection", ui.Box { w: .Fill, h: .Fill, style: plate })
+                if s.config.language == "auto" { v.spacer("middle-right", .Fill, .Fill) }
+                if s.config.language != "en" { v.spacer("right", .Fill, .Fill) }
+            }
+            v.row("items", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>
+                language(mut v, s, "auto", "Auto")
+                language(mut v, s, "bn", "বাংলা")
+                language(mut v, s, "en", "English")
+            }
         }
         transcript_area(mut v, s)
         actions(mut v, s)

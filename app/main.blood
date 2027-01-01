@@ -45,6 +45,7 @@ pub fn main() -> u8 {
             let count = window.poll_window(wait, mut into, mut scene, ui.OutlineText {})
             if !handle_events(mut window, mut scene, mut s, into[0..count], has_menu) { break }
             let before = s.phase
+            let was_starting = s.starting
             let copy_requested = false
             if right_option {
                 let down = MenuBar.key_down(1) != 0
@@ -54,6 +55,7 @@ pub fn main() -> u8 {
                 s.pending.push(.Release)
             }
             if !s.pending.is_empty() {
+                scene.prefer(if MenuBar.reduce_motion() != 0 { .Instant } else { .Full })
                 s.pending.reverse()
                 while !s.pending.is_empty() {
                     let msg = s.pending.pop() ?? break
@@ -63,7 +65,7 @@ pub fn main() -> u8 {
                 scene.invalidate()
             }
             if busy(s) { poll(mut s, mut child) }
-            if before != s.phase || (copy_requested && s.phase is .Done) {
+            if before != s.phase || was_starting != s.starting || (copy_requested && s.phase is .Done) {
                 if has_menu { show_status(s) }
                 if s.phase is .Error { window.set_visible(true) }
                 scene.invalidate()

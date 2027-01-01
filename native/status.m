@@ -29,6 +29,10 @@
 
 static VoiceStatus *status;
 
+uint32_t voice_status_reduce_motion(void) {
+    return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+}
+
 uint32_t voice_status_dark(void) {
     @autoreleasepool {
         static NSAppearance *previous;
@@ -71,6 +75,7 @@ void voice_status_stage(uint32_t stage) {
         switch (stage) {
             case 1: showIcon(@"waveform", NSColor.systemRedColor, @"Listening"); break;
             case 2: showIcon(@"hourglass", NSColor.systemCyanColor, @"Transcribing"); break;
+            case 3: showIcon(@"mic", NSColor.systemCyanColor, @"Starting microphone"); break;
             default: showIcon(nil, nil, @"Ready"); break;
         }
     }
@@ -142,6 +147,17 @@ uint32_t voice_status_action(void) {
         }
         return 1;
     }
+}
+
+// The window is already interactive. Closing always yields focus immediately.
+void voice_status_reveal(void) {
+    NSWindow *window = status.window;
+    if (!window || voice_status_reduce_motion()) return;
+    window.alphaValue = 0.55;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = 0.10;
+        window.animator.alphaValue = 1;
+    } completionHandler:nil];
 }
 
 // Ordering out the last window alone can leave Voice receiving keyboard input.

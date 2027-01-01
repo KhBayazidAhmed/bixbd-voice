@@ -1,10 +1,12 @@
 namespace voice
 
 extern service MenuBar {
+    fn reduce_motion() -> u32 = "voice_status_reduce_motion"
     fn dark() -> u32 = "voice_status_dark"
     fn key_down(right_option: u32) -> u32 = "voice_status_key_down"
     fn install() -> u32 = "voice_status_install"
     fn action() -> u32 = "voice_status_action"
+    fn reveal() = "voice_status_reveal"
     fn yield_focus() = "voice_status_yield_focus"
     fn feedback(code: u32) = "voice_status_feedback"
     fn stage(stage: u32) = "voice_status_stage"
@@ -35,13 +37,14 @@ fn handle_events(mut window: ui.Window, mut scene: ui.Scene<Msg>, mut s: State,
     if action != 0 {
         window.set_visible(action == 1)
         if action == 2 { MenuBar.yield_focus() }
-        if action == 1 { scene.invalidate() }
+        if action == 1 { MenuBar.reveal(); scene.invalidate() }
     }
     true
 }
 
 // Status item codes are shared with native/status.m.
 fn show_status(s: State) needs { MenuBar } {
+    if s.starting { MenuBar.stage(3); return }
     match s.phase {
         .Idle => MenuBar.stage(0)
         .Recording => MenuBar.stage(1)

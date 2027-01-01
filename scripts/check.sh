@@ -14,3 +14,5 @@ swiftc -O -I .build/runtime/include -import-objc-header worker/Bridge.h \
     worker/Recognition.swift worker/Microphone.swift worker/LiveTranscript.swift tests/LiveTranscriptTest.swift \
     .build/runtime/target/release/libtinyasr.a -o .build/LiveTest
 .build/LiveTest
+swiftc worker/RecordingHUD.swift tests/RecordingHUDTest.swift -o .build/RecordingHUDTest
+.build/RecordingHUDTest

@@ -88,15 +88,16 @@ func captureAndRecognize(language: String) async throws -> String? {
             return nil
         case .command("stop"):
             preview?.cancel()
-            hud?.hide()
-            hud = nil
+            hud?.dismiss()
             guard session.isRunning, let writer else {
                 throw Problem("Microphone is not recording.")
             }
             stop()
             try writer.finish()
             await preview?.value
-            return try recognize(url, language: language)
+            return try await Task.detached(priority: .userInitiated) {
+                try recognize(url, language: language)
+            }.value
         case .command:
             throw Problem("Expected stop or quit.")
         case .deviceFailure:

@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 private final class RecordingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
@@ -17,46 +18,69 @@ private final class RecordingPanel: NSPanel {
         panel.animationBehavior = .none
         return panel
     }
+
+    func reveal(animated: Bool) {
+        alphaValue = animated ? 0.35 : 1
+        orderFrontRegardless()
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.10
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                animator().alphaValue = 1
+            }
+        }
+    }
 }
 
 private final class MeterView: NSView {
-    private var levels = Array(repeating: CGFloat.zero, count: 15)
+    private var bars: [CALayer] = []
 
-    func append(decibels: Float) {
-        let level = CGFloat(max(0, min(1, (decibels + 58) / 50)))
-        levels.removeFirst()
-        levels.append(level)
-        needsDisplay = true
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        let dot = CALayer()
+        dot.frame = CGRect(x: 15, y: bounds.midY - 4, width: 8, height: 8)
+        dot.cornerRadius = 4
+        dot.backgroundColor = NSColor(srgbRed: 1, green: 0.31, blue: 0.32, alpha: 1).cgColor
+        layer?.addSublayer(dot)
+        for i in 0..<15 {
+            let bar = CALayer()
+            bar.position = CGPoint(x: 36.4 + 4.8 * CGFloat(i), y: bounds.midY)
+            bar.bounds = CGRect(x: 0, y: 0, width: 2.8, height: 3)
+            bar.cornerRadius = 1.4
+            bar.backgroundColor = NSColor(white: 1, alpha: 0.56 + 0.43 * CGFloat(i) / 14).cgColor
+            layer?.addSublayer(bar)
+            bars.append(bar)
+        }
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        let body = bounds.insetBy(dx: 0.75, dy: 0.75)
-        let pill = NSBezierPath(roundedRect: body, xRadius: body.height / 2, yRadius: body.height / 2)
-        NSColor(srgbRed: 0.09, green: 0.09, blue: 0.10, alpha: 0.98).setFill()
-        pill.fill()
-        NSColor(white: 1, alpha: 0.22).setStroke()
-        pill.lineWidth = 0.75
-        pill.stroke()
+    required init?(coder: NSCoder) { nil }
 
-        NSColor(srgbRed: 1, green: 0.31, blue: 0.32, alpha: 1).setFill()
-        NSBezierPath(ovalIn: NSRect(x: 15, y: bounds.midY - 4, width: 8, height: 8)).fill()
-        for (index, level) in levels.enumerated() {
-            let height = 3 + 20 * level * level
-            let bar = NSRect(x: 35 + 4.8 * CGFloat(index), y: bounds.midY - height / 2,
-                             width: 2.8, height: height)
-            NSColor(white: 1, alpha: 0.56 + 0.43 * CGFloat(index) / 14).setFill()
-            NSBezierPath(roundedRect: bar, xRadius: 1.4, yRadius: 1.4).fill()
+    func append(decibels: Float, animated: Bool) {
+        let level = CGFloat(max(0, min(1, (decibels + 58) / 50)))
+        // Sample the microphone at 25 Hz. Core Animation interpolates between
+        // real samples at the display rate without redrawing the entire panel.
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        CATransaction.setAnimationDuration(0.04)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .linear))
+        for i in bars.indices {
+            let height = i == bars.count - 1 ? 3 + 20 * level * level : bars[i + 1].bounds.height
+            if bars[i].bounds.height != height { bars[i].bounds.size.height = height }
         }
+        CATransaction.commit()
     }
 }
 
 @MainActor
 final class RecordingHUD {
-    private let panel: NSPanel
+    private let panel: RecordingPanel
     private let meter: MeterView
-    private let caption: NSPanel
+    private let caption: RecordingPanel
+    private let bubble: NSView
     private let line: NSTextField
     private var refresh: Task<Void, Never>?
+    private let animated = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
     init() {
         let app = NSApplication.shared
@@ -67,37 +91,51 @@ final class RecordingHUD {
         panel = RecordingPanel.floating(bounds)
         panel.contentView = meter
         caption = RecordingPanel.floating(bounds)
-        let body = NSView(frame: bounds)
-        body.wantsLayer = true
-        body.layer?.cornerRadius = 13
-        body.layer?.backgroundColor = NSColor(white: 0.09, alpha: 0.98).cgColor
-        body.layer?.borderWidth = 0.75
-        body.layer?.borderColor = NSColor.white.withAlphaComponent(0.22).cgColor
+        bubble = NSView(frame: bounds)
+        for view in [meter, bubble] {
+            view.wantsLayer = true
+            view.layer?.cornerRadius = view === meter ? 19 : 13
+            view.layer?.backgroundColor = NSColor(white: 0.09, alpha: 0.98).cgColor
+            view.layer?.borderWidth = 0.75
+            view.layer?.borderColor = NSColor.white.withAlphaComponent(0.22).cgColor
+            view.layer?.masksToBounds = true
+        }
         line = NSTextField(labelWithString: "")
         line.font = .systemFont(ofSize: 17)
         line.textColor = .white
         line.alignment = .center
         line.maximumNumberOfLines = 1
         line.lineBreakMode = .byTruncatingHead
-        body.addSubview(line)
-        caption.contentView = body
+        line.autoresizingMask = [.width, .minYMargin, .maxYMargin]
+        bubble.addSubview(line)
+        caption.contentView?.wantsLayer = true
+        caption.contentView?.addSubview(bubble)
     }
 
     func showCaption(_ text: String) {
-        guard panel.isVisible, !text.isEmpty else { caption.orderOut(nil); return }
+        guard refresh != nil, panel.isVisible else { return }
+        guard !text.isEmpty else { caption.orderOut(nil); return }
         line.stringValue = text
         let size = line.intrinsicContentSize
-        let limit = min(560, (panel.screen?.visibleFrame.width ?? 640) - 40)
-        // NSTextField's cell needs a few extra points for Bengali glyphs.
-        let width = min(limit, ceil(size.width) + 44)
-        let height = max(40, ceil(size.height) + 16)
-        let frame = NSRect(x: (panel.frame.midX - width / 2).rounded(), y: panel.frame.maxY + 8,
-                           width: width, height: height)
-        caption.setFrame(frame, display: false)
-        line.frame = NSRect(x: 16, y: ((height - size.height) / 2).rounded(),
-                            width: width - 32, height: ceil(size.height))
+        // Keep the window still and grow only its background. A corrected
+        // hypothesis can be shorter than the previous one, even mid-word.
+        let limit = caption.frame.width
+        let width = min(limit, max(caption.isVisible ? bubble.frame.width : 0, ceil(size.width) + 44))
+        let height = max(42, ceil(size.height) + 16)
+        let frame = NSRect(x: ((limit - width) / 2).rounded(), y: 0, width: width, height: height)
+        if caption.isVisible && animated && frame != bubble.frame {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                bubble.animator().frame = frame
+            }
+        } else {
+            bubble.frame = frame
+        }
+        line.frame = NSRect(x: 16, y: ((bubble.bounds.height - size.height) / 2).rounded(),
+                            width: bubble.bounds.width - 32, height: ceil(size.height))
         if !caption.isVisible {
-            caption.orderFrontRegardless()
+            caption.reveal(animated: animated)
             NSLog("Voice preview visible")
         }
         caption.displayIfNeeded()
@@ -108,15 +146,29 @@ final class RecordingHUD {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main else { return }
         let area = screen.visibleFrame
         panel.setFrameOrigin(NSPoint(x: (area.midX - panel.frame.width / 2).rounded(), y: area.minY + 20))
-        panel.orderFrontRegardless()
+        let width = min(560, area.width - 40)
+        caption.setFrame(NSRect(x: (area.midX - width / 2).rounded(), y: panel.frame.maxY + 8,
+                                width: width, height: 56), display: false)
+        panel.reveal(animated: animated)
         refresh = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                meter.append(decibels: readDecibels())
-                panel.displayIfNeeded()
-                NSApp.updateWindows()
+                meter.append(decibels: readDecibels(), animated: animated)
+                CATransaction.flush()
                 try? await Task.sleep(for: .milliseconds(40))
             }
+        }
+    }
+
+    // Run the short exit alongside final recognition, never ahead of it.
+    func dismiss() {
+        refresh?.cancel()
+        refresh = nil
+        guard animated else { hide(); return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.08
+            panel.animator().alphaValue = 0
+            caption.animator().alphaValue = 0
         }
     }
 

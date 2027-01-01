@@ -16,10 +16,11 @@ Choose a physical microphone in **System Settings → Sound → Input**. Voice k
 
 Click the cyan X near Control Center to show or hide Voice. **Record** and **Stop** inside the window copy the result to the clipboard. **Copy** copies the entire transcript again. Closing the window leaves dictation running. Right-click the menu icon to quit.
 
-The icon changes in place. Hover for details.
+The icon changes in place. Hover for details. Voice respects **System Settings → Accessibility → Display → Reduce Motion**. Audio levels and words still update with this setting on.
 
 | Icon | Meaning |
 | --- | --- |
+| Cyan microphone | Starting the microphone |
 | Red waveform | Listening |
 | Cyan hourglass | Transcribing locally |
 | Green check | Paste requested |
@@ -70,7 +71,7 @@ The worker records temporary 16 kHz mono PCM WAV, passes float samples to the [p
 ./scripts/check.sh
 ```
 
-Run in a logged-in Mac session. The checks build the app, run the Blood suite, briefly display a test menu icon, check microphone selection and channel isolation, transcribe two public recordings and test live updates from a growing WAV. They leave the microphone and clipboard alone.
+Run in a logged-in Mac session. The checks build the app, run the Blood suite, briefly display a test menu icon and recording overlay, check microphone selection and channel isolation, transcribe two public recordings and test live updates from a growing WAV. They leave the microphone and clipboard alone.
 
 To test an installed copy or time a single WAV file, run either command.
 
