@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <Carbon/Carbon.h>
 #import <IOKit/hidsystem/IOLLEvent.h>
 
@@ -22,7 +23,15 @@
         [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSMinY(button.bounds)) inView:button];
         return;
     }
-    self.clickLocation = NSEvent.mouseLocation;
+    // Preserve Command-drag and use the center of the clicked icon. Its window
+    // may belong to a different display when the menu bar is mirrored.
+    if (event.modifierFlags & NSEventModifierFlagCommand) return;
+    NSPoint point = NSEvent.mouseLocation;
+    if (event.type == NSEventTypeLeftMouseDown && event.window == button.window) {
+        NSPoint local = [button convertPoint:event.locationInWindow fromView:nil];
+        point.x += NSMidX(button.bounds) - local.x;
+    }
+    self.clickLocation = point;
     self.clicked = YES;
 }
 @end
@@ -119,7 +128,9 @@ uint32_t voice_status_install(void) {
         button.imagePosition = NSImageOnly;
         button.target = status;
         button.action = @selector(toggle:);
-        [button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
+        // Return to Blood on press, without waiting for AppKit to track mouse-up.
+        [button sendActionOn:NSEventMaskLeftMouseDown | NSEventMaskRightMouseUp];
+        status.window.animationBehavior = NSWindowAnimationBehaviorNone;
         voice_status_stage(0);
         return 1;
     }
@@ -132,8 +143,8 @@ uint32_t voice_status_action(void) {
     @autoreleasepool {
         NSWindow *window = status.window;
         if (window.isVisible && !window.isMiniaturized && window.isOnActiveSpace && !NSApp.hidden) return 2;
-        if (NSApp.hidden) [NSApp unhideWithoutActivation];
-        if (window.isMiniaturized) [window deminiaturize:nil];
+        // Set the initial opacity and position before the first visible frame.
+        window.alphaValue = voice_status_reduce_motion() ? 1 : 0.82;
         // Mirrored menu bars can report a button window on a different display.
         NSPoint point = status.clickLocation;
         for (NSScreen *screen in NSScreen.screens) {
@@ -145,6 +156,8 @@ uint32_t voice_status_action(void) {
             [window setFrameTopLeftPoint:NSMakePoint(MAX(NSMinX(area) + 8, x), top - 6)];
             break;
         }
+        if (NSApp.hidden) [NSApp unhideWithoutActivation];
+        if (window.isMiniaturized) [window deminiaturize:nil];
         return 1;
     }
 }
@@ -152,17 +165,19 @@ uint32_t voice_status_action(void) {
 // The window is already interactive. Closing always yields focus immediately.
 void voice_status_reveal(void) {
     NSWindow *window = status.window;
-    if (!window || voice_status_reduce_motion()) return;
-    window.alphaValue = 0.55;
+    if (!window || window.alphaValue == 1) return;
     [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
-        context.duration = 0.10;
+        context.duration = 0.075;
+        context.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
         window.animator.alphaValue = 1;
     } completionHandler:nil];
 }
 
 // Ordering out the last window alone can leave Voice receiving keyboard input.
 void voice_status_yield_focus(void) {
-    if (status.window && NSApp.active && !status.window.visible) [NSApp hide:nil];
+    if (!status.window || status.window.visible) return;
+    status.window.alphaValue = 1;
+    if (NSApp.active) [NSApp hide:nil];
 }
 
 void voice_status_remove(void) {

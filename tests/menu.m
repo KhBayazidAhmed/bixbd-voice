@@ -34,8 +34,25 @@ int main(void) {
         CGFloat width = status.item.button.frame.size.width;
         checkSlot(width, @"Ready");
         NSImage *brand = status.item.button.image;
+        // The primary action must fire on press only. A release must not
+        // toggle the window a second time or disturb the right-click menu.
+        NSEventMask actions = NSEventMaskLeftMouseDown | NSEventMaskRightMouseUp;
+        assert([status.item.button sendActionOn:actions] == actions);
+        assert(window.animationBehavior == NSWindowAnimationBehaviorNone);
+        status.clickLocation = NSEvent.mouseLocation;
+        status.clicked = YES;
+        assert(voice_status_action() == 1);
+        assert(voice_status_action() == 0);
+        assert(window.alphaValue >= 0.8);
+        if (voice_status_reduce_motion()) assert(window.alphaValue == 1);
         voice_status_reveal();
-        pump(0.25);
+        pump(0.2);
+        assert(window.alphaValue == 1);
+        // Closing during a reveal leaves normal opacity for the next reopen.
+        status.clicked = YES;
+        assert(voice_status_action() == 1);
+        voice_status_reveal();
+        voice_status_yield_focus();
         assert(window.alphaValue == 1);
         voice_status_stage(3);
         checkSlot(width, @"Starting microphone");
