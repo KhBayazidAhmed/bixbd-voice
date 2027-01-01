@@ -33,12 +33,12 @@ private final class RecordingPanel: NSPanel {
 }
 
 private final class MeterView: NSView {
+    private let dot = CALayer()
     private var bars: [CALayer] = []
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        let dot = CALayer()
         dot.frame = CGRect(x: 15, y: bounds.midY - 4, width: 8, height: 8)
         dot.cornerRadius = 4
         dot.backgroundColor = NSColor(srgbRed: 1, green: 0.31, blue: 0.32, alpha: 1).cgColor
@@ -69,6 +69,40 @@ private final class MeterView: NSView {
             if bars[i].bounds.height != height { bars[i].bounds.size.height = height }
         }
         CATransaction.commit()
+    }
+
+    func setFinishing(animated: Bool) {
+        let accent = NSColor(srgbRed: 0.22, green: 0.78, blue: 0.92, alpha: 1).cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        CATransaction.setAnimationDuration(0.12)
+        dot.backgroundColor = accent
+        for (i, bar) in bars.enumerated() {
+            bar.backgroundColor = NSColor(srgbRed: 0.55, green: 0.88, blue: 0.96,
+                                          alpha: 0.50 + 0.45 * CGFloat(i) / 14).cgColor
+            bar.bounds.size.height = animated ? 4 : 5
+        }
+        CATransaction.commit()
+        guard animated else { return }
+        let pulse = CABasicAnimation(keyPath: "opacity")
+        pulse.fromValue = 1.0
+        pulse.toValue = 0.35
+        pulse.duration = 0.45
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        dot.add(pulse, forKey: "finishing")
+        for (i, bar) in bars.enumerated() {
+            let wave = CABasicAnimation(keyPath: "bounds.size.height")
+            wave.fromValue = 4.0
+            wave.toValue = 12.0
+            wave.duration = 0.45
+            wave.timeOffset = Double(i) * 0.04
+            wave.autoreverses = true
+            wave.repeatCount = .infinity
+            wave.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            bar.add(wave, forKey: "finishing")
+        }
     }
 }
 
@@ -160,15 +194,21 @@ final class RecordingHUD {
         }
     }
 
-    // Run the short exit alongside final recognition, never ahead of it.
-    func dismiss() {
+    // Keep subtle visual feedback while final transcription completes.
+    func showFinishing() {
         refresh?.cancel()
         refresh = nil
-        guard animated else { hide(); return }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.08
-            panel.animator().alphaValue = 0
-            caption.animator().alphaValue = 0
+        guard panel.isVisible else { return }
+        meter.setFinishing(animated: animated)
+        if caption.isVisible {
+            if animated {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.10
+                    caption.animator().alphaValue = 0.78
+                }
+            } else {
+                caption.alphaValue = 0.78
+            }
         }
     }
 

@@ -30,14 +30,13 @@ struct RecordingHUDTest {
         hud.showCaption("আজকে আমি")
         try await Task.sleep(for: .milliseconds(180))
         precondition(bubble.frame.width == expanded && caption.frame == frame)
-        hud.dismiss()
+        hud.showFinishing()
         let stopped = samples
         hud.showCaption("Late draft")
-        try await Task.sleep(for: .milliseconds(200))
-        precondition(samples == stopped)
-        precondition(panels.allSatisfy { !$0.isVisible || $0.alphaValue == 0 })
+        try await Task.sleep(for: .milliseconds(180))
+        precondition(samples == stopped && meter.isVisible && caption.isVisible)
         hud.hide()
         precondition(panels.allSatisfy { !$0.isVisible })
-        print("PASS: stable live captions, nonactivating meter and immediate stop")
+        print("PASS: stable live captions, finishing state, nonactivating meter and immediate stop")
     }
 }

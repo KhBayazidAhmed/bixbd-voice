@@ -29,26 +29,42 @@ enum Microphone {
     }
 }
 
-// The live caption reader and final recognizer share this 16 kHz mono WAV.
+// Converts microphone samples to 16 kHz mono Int16 PCM, optionally writing a
+// WAV file (offline mode) and/or streaming raw PCM chunks (Soniox mode).
 final class MicrophoneWriter: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
-    private let file: AVAudioFile
+    private let file: AVAudioFile?
+    private let targetFormat: AVAudioFormat
     private var converter: AVAudioConverter?
+    private let onPCM: ((Data) -> Void)?
     private let onFailure: () -> Void
     private var closed = false
 
-    init(url: URL, onFailure: @escaping () -> Void) throws {
+    init(url: URL? = nil, onPCM: ((Data) -> Void)? = nil, onFailure: @escaping () -> Void) throws {
         let wav = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000,
                                 channels: 1, interleaved: true)!
-        file = try AVAudioFile(forWriting: url, settings: wav.settings,
-                               commonFormat: .pcmFormatInt16, interleaved: true)
+        targetFormat = wav
+        if let url {
+            file = try AVAudioFile(forWriting: url, settings: wav.settings,
+                                   commonFormat: .pcmFormatInt16, interleaved: true)
+        } else {
+            file = nil
+        }
+        self.onPCM = onPCM
         self.onFailure = onFailure
     }
 
-    // Both the sample delegate and close() run on the main queue in VoiceWorker.
+    private func write(_ buffer: AVAudioPCMBuffer) throws {
+        if let file { try file.write(from: buffer) }
+        if let onPCM, buffer.frameLength > 0, let samples = buffer.int16ChannelData {
+            onPCM(Data(bytes: samples[0], count: Int(buffer.frameLength) * MemoryLayout<Int16>.size))
+        }
+    }
+
+    // Caller stops and drains the capture delegate queue before close() or finish().
     func close() {
         guard !closed else { return }
         closed = true
-        file.close()
+        file?.close()
     }
 
     func finish() throws {
@@ -82,9 +98,9 @@ final class MicrophoneWriter: NSObject, AVCaptureAudioDataOutputSampleBufferDele
                                                           into: buffer.mutableAudioBufferList) == noErr
         else { throw Problem("Cannot read microphone audio.") }
 
-        let target = file.processingFormat
+        let target = targetFormat
         if format == target {
-            try file.write(from: buffer)
+            try write(buffer)
             return
         }
         // Keep the resampler across buffers. Select only the first input channel
@@ -100,7 +116,7 @@ final class MicrophoneWriter: NSObject, AVCaptureAudioDataOutputSampleBufferDele
 
     private func convert(_ buffer: AVAudioPCMBuffer?, using converter: AVAudioConverter,
                          capacity: AVAudioFrameCount) throws -> AVAudioConverterOutputStatus {
-        guard let mono = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: capacity)
+        guard let mono = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity)
         else { throw Problem("Cannot convert microphone audio.") }
         var consumed = false
         var error: NSError?
@@ -112,7 +128,7 @@ final class MicrophoneWriter: NSObject, AVCaptureAudioDataOutputSampleBufferDele
             return buffer
         }
         guard status != .error else { throw error ?? Problem("Cannot convert microphone audio.") }
-        if mono.frameLength > 0 { try file.write(from: mono) }
+        if mono.frameLength > 0 { try write(mono) }
         return status
     }
 }

@@ -14,6 +14,6 @@
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Record speech for offline transcription on this Mac. Audio is deleted after transcription.</string>
+    <string>Record speech for transcription on this Mac or, if enabled, with Soniox.</string>
 </dict>
 </plist>

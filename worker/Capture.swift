@@ -5,6 +5,7 @@ private enum CaptureEvent {
     case permission(Bool)
     case command(String?)
     case deviceFailure
+    case streamFailure(Error)
 }
 
 private func requestPermission(_ events: AsyncStream<CaptureEvent>.Continuation) {
@@ -20,10 +21,13 @@ private func requestPermission(_ events: AsyncStream<CaptureEvent>.Continuation)
 
 /// Returns nil when the parent closes stdin or cancels the recording.
 @MainActor
-func captureAndRecognize(language: String) async throws -> String? {
+func captureAndRecognize(language: String, model: String?) async throws -> String? {
+    let key = try model == nil ? "" : Soniox.key()
+    if model != nil && key.isEmpty { throw Problem("Add a Soniox key in Settings.") }
     let (stream, events) = AsyncStream<CaptureEvent>.makeStream()
     let session = AVCaptureSession()
     let output = AVCaptureAudioDataOutput()
+    let audioQueue = DispatchQueue(label: "local.tinyasr.voice.audio", qos: .userInteractive)
     var writer: MicrophoneWriter?
     var observers: [NSObjectProtocol] = []
     func stop() {
@@ -31,17 +35,20 @@ func captureAndRecognize(language: String) async throws -> String? {
         observers.removeAll()
         output.setSampleBufferDelegate(nil, queue: nil)
         if session.isRunning { session.stopRunning() }
+        audioQueue.sync {}
     }
-    let url = FileManager.default.temporaryDirectory
-        .appendingPathComponent("Voice-\(UUID().uuidString).wav")
+    let url: URL? = model == nil ? FileManager.default.temporaryDirectory
+        .appendingPathComponent("Voice-\(UUID().uuidString).wav") : nil
     var hud: RecordingHUD?
     var preview: Task<Void, Never>?
+    var soniox: Soniox.Stream?
     defer {
+        soniox?.cancel()
         preview?.cancel()
         hud?.hide()
         stop()
         writer?.close()
-        try? FileManager.default.removeItem(at: url)
+        if let url { try? FileManager.default.removeItem(at: url) }
         events.finish()
     }
 
@@ -62,8 +69,20 @@ func captureAndRecognize(language: String) async throws -> String? {
             session.addInput(input)
             guard session.canAddOutput(output) else { throw Problem("Cannot read microphone audio.") }
             session.addOutput(output)
-            writer = try MicrophoneWriter(url: url) { events.yield(.deviceFailure) }
-            output.setSampleBufferDelegate(writer, queue: .main)
+            if let model {
+                // Start the WebSocket handshake in parallel with audio hardware startup.
+                soniox = try Soniox.Stream(
+                    model: model,
+                    language: language,
+                    key: key,
+                    onCaption: { text in hud?.showCaption(text) },
+                    onFailure: { error in events.yield(.streamFailure(error)) }
+                )
+            }
+            writer = try MicrophoneWriter(url: url, onPCM: soniox.map { stream in { stream.push($0) } }) {
+                events.yield(.deviceFailure)
+            }
+            output.setSampleBufferDelegate(writer, queue: audioQueue)
             let center = NotificationCenter.default
             observers = [
                 center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification,
@@ -78,23 +97,29 @@ func captureAndRecognize(language: String) async throws -> String? {
             hud = RecordingHUD()
             hud?.show { channel.averagePowerLevel }
             try FileHandle.standardOutput.write(contentsOf: Data("READY\n".utf8))
-            preview = Task.detached(priority: .userInitiated) { [weak hud] in
-                // A failed preview must never interrupt recording.
-                try? await streamCaption(url, language: language) { [weak hud] text in
-                    hud?.showCaption(text)
+            if let url {
+                preview = Task.detached(priority: .userInitiated) { [weak hud] in
+                    // A failed preview must never interrupt recording.
+                    try? await streamCaption(url, language: language) { [weak hud] text in
+                        hud?.showCaption(text)
+                    }
                 }
             }
         case .command(nil), .command("quit"):
             return nil
         case .command("stop"):
             preview?.cancel()
-            hud?.dismiss()
             guard session.isRunning, let writer else {
                 throw Problem("Microphone is not recording.")
             }
+            hud?.showFinishing()
             stop()
             try writer.finish()
+            if let soniox {
+                return try await soniox.finish()
+            }
             await preview?.value
+            guard let url else { throw Problem("Recording unavailable.") }
             return try await Task.detached(priority: .userInitiated) {
                 try recognize(url, language: language)
             }.value
@@ -102,6 +127,8 @@ func captureAndRecognize(language: String) async throws -> String? {
             throw Problem("Expected stop or quit.")
         case .deviceFailure:
             throw Problem("Microphone recording ended unexpectedly. Check your input device.")
+        case .streamFailure(let error):
+            throw error
         }
     }
     return nil

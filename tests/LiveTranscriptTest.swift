@@ -80,6 +80,14 @@ struct LiveTranscriptTest {
         let samples = UnsafeBufferPointer(start: result.floatChannelData![0], count: Int(result.frameLength))
         guard samples.count == 1600, samples.allSatisfy({ abs($0) < 0.0001 })
         else { throw Problem("Expected 100 ms of silence, got \(samples.count) frames.") }
+        // Verify in-memory PCM streaming mode (used by Soniox) needs no WAV file on disk.
+        var streamed = Data()
+        let memoryWriter = try MicrophoneWriter(url: nil, onPCM: { streamed.append($0) }) {
+            fatalError("In-memory writer failed")
+        }
+        try memoryWriter.append(sample(input))
+        try memoryWriter.finish()
+        precondition(streamed.count == 1600 * MemoryLayout<Int16>.size)
         print("PASS: silent mic stays silent with audio on the second channel")
     }
 
